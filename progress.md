@@ -13,6 +13,10 @@
 | B · Browser-local sandbox | Complete | Three validated presets, live rescue objectives, per-preset storage, offline cited Co-Pilot answers and live PDF/Excel reports. |
 | C · Production readiness | Complete | Neon, self-hosted Better Auth, isolated private workspaces and the public sandbox passed the local production gate. |
 
+## README · 2026-12-31
+
+Added a [quick start and demo walkthrough](README.md) with light and dark Radar screenshots. Verified installation with Node.js 24 in a fresh clone. The demo ran without a database URL, account or model key. The FY25 figures matched the screens from Survival through the board dossier, including the project exit toggle in Debt Lab. Checked the README links, anchors and images.
+
 ## Shoji reveal · 2026-12-31
 
 The [root intro](src/components/pilot/IntroReveal.tsx) uses the current theme and plays once per tab session. If session storage is blocked, the dashboard opens directly. A click or keypress skips the entrance, including before React hydrates. The panels finish on the animation event so a delayed first paint still gets the full 550ms opening.
