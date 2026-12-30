@@ -1,0 +1,89 @@
+.frame {
+  height: 240px;
+  width: 100%;
+  min-width: 0;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid var(--bronze);
+  background: color-mix(in srgb, var(--ceramic) 55%, var(--wash));
+  font: 11px/1.4 var(--font-figures);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+:global([data-theme="dark"]) .frame { background: #24201c; }
+.stage { position: absolute; inset: 0; }
+.frame[data-hovered="true"] canvas { cursor: pointer; }
+.legend, .hint, .coverage, .hud, .key, .key span, .caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.legend, .hint, .hud, .axes { position: absolute; pointer-events: none; }
+.legend { inset: 14px 18px auto; justify-content: space-between; }
+.caption { text-transform: uppercase; letter-spacing: .12em; font-size: 10.5px; }
+.caption::before { content: ""; width: 16px; border-block: 1px solid var(--bronze); height: 5px; transform: skewX(-25deg); }
+.key { gap: 18px; }
+.key span { gap: 6px; }
+.key i { display: inline-block; width: 10px; border-bottom: 3px solid; }
+.hint { bottom: 13px; left: 18px; font-size: 10px; }
+.hud { bottom: 10px; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+.coverage b { font-weight: 500; color: var(--ink); }
+.hud { background: var(--ceramic); border: 1px solid var(--bronze); padding: 4px 10px; color: var(--ink); }
+.axes { inset: 0; overflow: hidden; }
+.axes i { display: block; width: 21px; position: absolute; top: 50%; border-top: 1px solid var(--bronze); }
+.axes i:last-child { right: 0; transform: scaleX(-1); }
+.axes i::before, .axes i::after {
+  content: ""; display: block; position: absolute; left: 0; border-block: 1px solid var(--line); width: 9px;
+}
+.axes i::before { top: -26px; height: 52px; }
+.axes i::after { top: -52px; height: 104px; width: 14px; }
+.skeleton, .elevation, .scale {
+  position: absolute;
+  top: 51%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(79%, 715px);
+  display: flex;
+  justify-content: center;
+}
+.skeleton { height: 66px; border: 1px solid var(--line); }
+.skeleton i { flex: 1; border-right: 1px solid var(--line); }
+.skeleton i:last-child { border: 0; }
+.elevation { height: 90px; align-items: flex-end; border-bottom: 11px solid #181716; padding-inline: 2%; gap: 2px; }
+.elevation button {
+  flex: 1; height: 78px; position: relative; background: #d8c3a5; border: 1px solid #a6895b;
+  border-bottom: 5px solid var(--good); color: #46301c;
+}
+.elevation button::before {
+  position: absolute; content: ""; inset: -10px -1px auto; height: 10px;
+  background: #ecddc6; border: 1px solid #a6895b; transform: skewX(-36deg); transform-origin: bottom;
+}
+.elevation button::after {
+  position: absolute; content: ""; right: -8px; top: -6px; width: 7px; height: 100%;
+  background: #a6895b; transform: skewY(-54deg);
+}
+.elevation [data-state="watch"] { transform: translateY(-10px); border-bottom-color: var(--watch); }
+.elevation [data-state="distressed"] { transform: translateY(-22px); border-bottom-color: var(--bad); }
+.frame[data-level="true"] .elevation button { transform: none; }
+.elevation button:hover { background: #f4efe6; }
+.scale { width: min(70%, 330px); height: 104px; align-items: flex-end; border-bottom: 7px solid var(--bronze); }
+.stack { display: flex; flex-direction: column-reverse; height: 76px; width: 28%; gap: 2px; }
+.stack i { min-height: 1px; background: #181716; border-inline: 1px solid var(--bronze); }
+.pivot { margin-inline: 10%; width: 1px; height: 108px; background: var(--bronze); }
+.pivot::after { content: ""; display: block; height: 9px; width: 9px; background: var(--bronze); transform: translateX(-4px) rotate(45deg); }
+.weight { height: 64px; width: 27%; border: 1px solid var(--bronze); background: #faf7f2; }
+.rings { position: absolute; bottom: -31px; display: flex; gap: 5px; max-width: 100%; overflow: hidden; }
+.rings i { width: 28px; height: 10px; border: 2px solid; border-radius: 50%; }
+.rings :global(.bad) { transform: rotate(-20deg); }
+@media (max-width: 700px) {
+  .legend { inset: 12px 10px auto; flex-wrap: wrap; gap: 5px; }
+  .key { gap: 11px; font-size: 10px; }
+  .hint { left: 10px; }
+  .hud { padding: 4px 6px; font-size: 10px; }
+}
+@media (max-width: 500px) {
+  .frame[data-instrument="health"] .legend { flex-direction: column; align-items: flex-start; }
+  .coverage { font-size: 10px; gap: 5px; }
+  .axes { display: none; }
+}

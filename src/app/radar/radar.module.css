@@ -1,0 +1,80 @@
+.instrumentTray { background: var(--wash); }
+.scorecards {
+  display: grid; grid-template-columns: repeat(6,minmax(0,1fr));
+  border: 1px solid var(--line); border-top: none; background: var(--wash);
+}
+.scorecards article {
+  padding: 16px clamp(10px,1.15vw,22px) 13px; position: relative; min-width: 0;
+  background: var(--ceramic); transition: transform .2s, background-color .2s;
+}
+.scorecards article + article { border-left: 1px solid var(--line); }
+.scorecards article[data-status="distressed"] {
+  transform: translateY(-3px); border-top: 3px solid var(--bad); padding-top: 13px;
+}
+.scorecards article[data-active="true"] { background: var(--wash); transform: translateY(-4px); }
+.inspect { position: absolute; inset: 0; width: 100%; outline-offset: -3px; }
+.scorecards h2 { font: 600 14px/1.2 Arial, sans-serif; letter-spacing: -.01em; }
+.tileFoot { display: flex; align-items: center; justify-content: space-between; gap: 3px; }
+.dial { width: clamp(29px, 3.1vw, 51px); }
+.reading { font: 500 clamp(20px, 1.86vw, 31px)/1.25 var(--font-figures); letter-spacing: -.055em; margin-top: 8px; }
+.measure { margin: 2px 0 12px; color: var(--muted); font-size: 12px; }
+.tag {
+  font: 600 10px/1.25 var(--font-figures); letter-spacing: .045em;
+  text-transform: uppercase; display: inline-flex; gap: 6px; align-items: center;
+  padding: 4px 6px; border-radius: 1px; background: color-mix(in srgb,currentColor 8%,transparent);
+}
+.tag > :first-child { width: 6px; height: 6px; }
+.statusLabel { color: var(--ink); }
+.flagRow {
+  display: grid; align-items: center; gap: 22px;
+  grid-template-columns: 1fr 1.3fr 1.35fr 168px;
+  padding: 15px 20px; font-size: 13px; border-top: 1px solid var(--line);
+}
+.flagRow.head { background: var(--wash); border: 0; padding-block: 10px; font-size: 10px; }
+.flagRow a { justify-self: start; font-size: 12.5px; padding-inline: 10px; border-color: color-mix(in srgb, var(--ink) 30%, var(--paper)); }
+.flagRow a:hover { background: var(--ink); color: var(--paper); }
+.problem { display: flex; align-items: flex-start; gap: 10px; line-height: 1.3; }
+.problem svg { flex: none; }
+.problem strong { display: block; font-size: 14px; margin-bottom: 5px; font-weight: 600; }
+.problem div div { font-size: 10px; }
+.evidence { font: 12px/1.55 var(--font-figures); }
+.impact { color: color-mix(in srgb,var(--ink) 78%,var(--paper)); text-wrap: pretty; }
+.groupPicker { position: relative; }
+.groupPicker select { appearance: none; background: var(--paper); font: 11px var(--font-figures); padding: 7px 34px 7px 11px; border: 1px solid var(--line); border-radius: 2px; }
+.groupPicker svg { position: absolute; pointer-events: none; right: 9px; top: 9px; }
+.ratios tbody td:is(:first-child,:nth-child(2)) { font: 13px Arial, sans-serif; }
+.ratios tbody td:first-child { color: var(--muted); width: 23%; }
+.ratios tbody td:nth-child(2) { width: 35%; }
+.ratios tbody td { padding-block: 10px; }
+.formula { display: inline-flex; color: var(--muted); padding: 4px; vertical-align: middle; }
+.formula:hover { color: var(--ink); }
+.tip { z-index: 40; background: var(--ink); color: var(--paper); font: 12px/1.5 var(--font-figures); padding: 9px 12px; max-width: min(340px,90vw); }
+@media (max-width: 1210px) {
+  .flagRow { grid-template-columns: 1fr 1.1fr 1.15fr 150px; gap: 16px; padding-inline: 14px; }
+}
+@media (max-width: 1080px) {
+  .scorecards { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .scorecards article:nth-child(4) { border-left: 0; }
+  .scorecards article:nth-child(n+4):where(:not([data-status="distressed"])) { border-top: 1px solid var(--line); }
+  .scorecards article { padding: 14px; }
+  .scorecards article[data-status="distressed"] { padding-top: 11px; }
+  .dial { width: 42px; }
+  .measure { margin-bottom: 9px; }
+}
+@media (max-width: 820px) {
+  .flagRow.head { display: none; }
+  .flagRow { grid-template-columns: 1fr auto; gap: 8px; padding: 16px; }
+  .flagRow a { grid-row: 1; grid-column: 2; }
+  .evidence, .impact { grid-column: 1/-1; }
+}
+@media (max-width: 560px) {
+  .scorecards { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .scorecards article:nth-child(2n+1) { border-left: 0; }
+  .scorecards article:nth-child(4) { border-left: 1px solid var(--line); }
+  .scorecards article:nth-child(3):where(:not([data-status="distressed"])) { border-top: 1px solid var(--line); }
+  .scorecards article { padding-inline: 11px; }
+  .dial { width: 34px; }
+  .flagRow { padding: 14px 12px; }
+  .flagRow a { grid-row: auto; grid-column: 1/-1; margin-top: 4px; }
+  .problem { grid-column: 1/-1; }
+}

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <title>Parity</title>
+  <rect x="0.5" y="0.5" width="39" height="39" rx="4" fill="#191714" stroke="#B89B6A"/>
+  <path fill="#FAF7F2" d="M8 7h18l6 6v4h-7v-3H8zM8 16h7v14l-7 4z"/>
+  <path fill="#D1A96D" d="M17 19h15v2l-5 5H17z"/>
+</svg>
