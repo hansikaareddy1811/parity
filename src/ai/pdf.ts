@@ -2,6 +2,7 @@ import { generateObject } from "ai";
 import { extractText, getDocumentProxy } from "unpdf";
 import { z } from "zod";
 import { rowKeys, type DraftRecord, type Extraction } from "@/lib/drafts";
+import { ProviderError, runAI, type Config } from "@/lib/ai/request";
 import { getAIModel } from "./client";
 import { columns, parsePrinted, ParseError } from "./ledger";
 
@@ -185,7 +186,7 @@ function verifiedText(kind: Kind, key: string, cell: Cited, selected: Map<string
   return type ? parsePrinted(printed, type) : null;
 }
 
-export async function mapPdf(evidence: unknown): Promise<Extraction> {
+export async function mapPdf(evidence: unknown, config?: Config, signal?: AbortSignal): Promise<Extraction> {
   const { pages } = pdfEvidence.parse(evidence);
   const selected = selectLines(pages);
   const prompt = JSON.stringify(Array.from(selected, ([id, text]) => ({ pageLine: id, text })));
@@ -194,13 +195,12 @@ export async function mapPdf(evidence: unknown): Promise<Extraction> {
   }
   let raw: z.infer<typeof schema>;
   try {
-    const model = getAIModel();
-    const response = await generateObject({
-      model, schema, system, prompt, maxRetries: 0,
-      abortSignal: AbortSignal.timeout(model.provider.startsWith("ollama") ? 240_000 : 90_000),
-    });
+    const response = await runAI(config, signal, 45_000, (abortSignal, send) => generateObject({
+      model: getAIModel(config, send), schema, system, prompt, maxRetries: 0, abortSignal,
+    }));
     raw = schema.parse(response.object);
-  } catch {
+  } catch (error) {
+    if (error instanceof ProviderError) throw new MappingError(evidence, error.message);
     throw new MappingError(evidence, "PDF mapping failed. Check the configured AI service and retry with the saved text.");
   }
 

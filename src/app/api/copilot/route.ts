@@ -1,6 +1,7 @@
 import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { z } from "zod";
-import { checkAIConnection, getAIStatus } from "@/ai/client";
+import { resolveAI } from "@/lib/ai/request";
+import { checkAIConnection } from "@/ai/client";
 import { answerQuestion, unavailable } from "@/ai/copilot";
 import { getViewer } from "@/lib/session";
 import { getActiveCompanyData } from "@/lib/workspace";
@@ -8,12 +9,18 @@ import { getActiveCompanyData } from "@/lib/workspace";
 const headers = { "Cache-Control": "private, no-store" };
 const requestSchema = z.strictObject({
   companyId: z.uuid(),
-  provider: z.enum(["ollama", "groq", "openrouter"]),
+  provider: z.enum(["ollama", "groq", "openrouter", "openai", "gemini", "local"]),
   question: z.string().trim().min(1).max(1200),
 });
 
-export async function GET() {
+export async function GET(request?: Request) {
   if (!await getViewer()) return Response.json({ ok: false, message: "Sign in to check the private provider." }, { status: 401, headers });
+  const config = resolveAI(request?.headers);
+  if ("error" in config) {
+    if (config.invalid) return Response.json({error:config.error}, {status:400, headers});
+    return Response.json({ok:true, provider:"local", message:"Verified records only"}, {headers});
+  }
+  if (request?.headers.has("x-ai-api-key")) return Response.json({ok:true, provider:config.provider, message:config.label}, {headers});
   const { ok, provider, message } = await checkAIConnection();
   return Response.json({ ok, provider, message }, { headers });
 }
@@ -29,13 +36,14 @@ export async function POST(request: Request) {
     return new Response("Refresh the verified company profile.", { status: 409, headers });
   }
   // A stale drawer must not transmit a local question to a newly activated cloud provider.
-  const status = getAIStatus();
-  if (!status.ok || status.provider !== parsed.data.provider) {
+  const config = resolveAI(request.headers);
+  if ("error" in config && config.invalid) return new Response(config.error, {status:400, headers});
+  if (("error" in config ? "local" : config.provider) !== parsed.data.provider) {
     return new Response("Recheck the AI connection.", { status: 503, headers });
   }
   const stream = createUIMessageStream({
     async execute({ writer }) {
-      const answers = await answerQuestion(data, parsed.data.question, request.signal);
+      const answers = await answerQuestion(data, parsed.data.question, request.signal, "error" in config ? null : config);
       const id = crypto.randomUUID();
       writer.write({ type: "text-start", id });
       for (const [i, claim] of answers.entries()) {

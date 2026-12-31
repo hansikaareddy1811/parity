@@ -1,5 +1,7 @@
 "use client";
 
+import { getByokHeaders, subscribeByok } from "@/lib/byok";
+import { useByok } from "@/components/pilot/ByokModal";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { useEffect, useState } from "react";
@@ -9,24 +11,30 @@ type Connection = Pick<AIStatus, "ok" | "provider" | "message">;
 
 const transport = new DefaultChatTransport({
   api: "/api/copilot",
-  prepareSendMessagesRequest({ messages, body }) {
+  fetch: (url, options) => fetch(url, { ...options, redirect: "error" }),
+  prepareSendMessagesRequest({ messages, body, headers }) {
     // Chat history is for the reader only. Never include it as evidence.
     const input = messages.at(-1)?.parts.find((part) => part.type === "text");
-    return { body: { ...body, question: input?.text } };
+    return { headers, body: { ...body, question: input?.text } };
   },
 });
 
 export function useCopilot(companyId: string | undefined, open: boolean, revision?: string) {
+  const {userId} = useByok();
   const [connection, setConnection] = useState<Connection>();
   const [checks, setChecks] = useState(0);
   const { messages, sendMessage, stop, status, error, clearError, setMessages } = useChat({
     transport, id: companyId + "-" + (revision ?? "initial"),
   });
+  useEffect(() => subscribeByok(userId, () => {
+    setConnection(undefined);
+    setChecks(n => n + 1);
+  }), [userId]);
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
     const { signal } = controller;
-    fetch("/api/copilot", { signal, cache: "no-store" }).then(async (res) => {
+    fetch("/api/copilot", { signal, cache: "no-store", redirect: "error", headers: getByokHeaders(userId) }).then(async (res) => {
       if (!res.ok) throw new Error();
       const next: Connection = await res.json();
       if (!signal.aborted) setConnection(next);
@@ -34,13 +42,13 @@ export function useCopilot(companyId: string | undefined, open: boolean, revisio
       if (!signal.aborted) setConnection({ ok: false, provider: "", message: "Connection check failed. Retry when online." });
     });
     return () => controller.abort();
-  }, [open, checks]);
+  }, [open, checks, userId]);
 
   const pending = status === "submitted" || status === "streaming";
   const enabled = Boolean(connection?.ok && companyId && !pending);
   function submit(text: string) {
     if (!enabled || !text.trim()) return;
-    void sendMessage({ text: text.trim() }, { body: { provider: connection?.provider, companyId } });
+    void sendMessage({ text: text.trim() }, { headers: getByokHeaders(userId), body: { provider: connection?.provider, companyId } });
   }
   function retry() {
     clearError();

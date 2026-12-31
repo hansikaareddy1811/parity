@@ -1,12 +1,7 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { z } from "zod";
 
-const providers = {
-  ollama: { url: "http://localhost:11434/v1", model: "gemma4:26b-a4b", label: "Ollama" },
-  groq: { url: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b", label: "Groq" },
-  openrouter: { url: "https://openrouter.ai/api/v1", model: "qwen/qwen3.8-27b", label: "OpenRouter" },
-};
-const providerId = z.enum(["ollama", "groq", "openrouter"]);
+import { resolveAI, type Resolution } from "@/lib/ai/request";
 
 export interface AIStatus {
   ok: boolean;
@@ -15,36 +10,7 @@ export interface AIStatus {
   message: string;
 }
 
-type Configuration = { provider: keyof typeof providers; label: string; baseURL: string; apiKey: string; model: string }
-  | { provider: string; error: string };
-
-function configuration(): Configuration {
-  const selected = providerId.safeParse(process.env.AI_PROVIDER?.trim() || "ollama");
-  if (!selected.success) {
-    return { error: "Set AI_PROVIDER to ollama, groq or openrouter.", provider: "unknown" };
-  }
-  const provider = selected.data;
-  const local = provider === "ollama";
-  const { url, model: defaultModel, label } = providers[provider];
-  const baseURL = (process.env.AI_BASE_URL?.trim() || url).replace(/\/+$/, "");
-  const model = process.env.AI_MODEL?.trim() || defaultModel;
-  const providerKey = provider === "groq" ? process.env.GROQ_API_KEY : provider === "openrouter" ? process.env.OPENROUTER_API_KEY : undefined;
-  const apiKey = process.env.AI_API_KEY?.trim() || providerKey?.trim() || (local ? "ollama" : "");
-
-  // A stale URL after a provider switch must never receive evidence or credentials.
-  const endpoint = URL.canParse(baseURL) ? new URL(baseURL) : null;
-  const localEndpoint = endpoint && ["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
-    && ["http:", "https:"].includes(endpoint.protocol) && endpoint.pathname === "/v1"
-    && !endpoint.username && !endpoint.password && !endpoint.search && !endpoint.hash;
-  if (!(local ? localEndpoint : baseURL === url)) {
-    return { error: "AI_BASE_URL does not match " + label + ". Check the server configuration.", provider };
-  }
-  if (!apiKey) return { error: "Set AI_API_KEY on the server to use " + label + ".", provider };
-  if (!/^[\w./:@-]{1,180}$/.test(model)) return { error: "Check AI_MODEL on the server.", provider };
-  return { provider, baseURL, model, apiKey, label };
-}
-
-function statusOf(config: Configuration): AIStatus {
+function statusOf(config: Resolution): AIStatus {
   if ("error" in config) {
     return { ok: false, provider: config.provider, model: "", message: config.error };
   }
@@ -52,11 +18,10 @@ function statusOf(config: Configuration): AIStatus {
 }
 
 export function getAIStatus() {
-  return statusOf(configuration());
+  return statusOf(resolveAI());
 }
 
-export function getAIModel() {
-  const config = configuration();
+export function getAIModel(config: Resolution = resolveAI(), send: typeof fetch = fetch) {
   if ("error" in config) throw new Error(config.error);
   const adapter = createOpenAICompatible({
     name: config.provider,
@@ -66,14 +31,14 @@ export function getAIModel() {
     transformRequestBody: config.provider === "ollama" ? body => ({
       ...body, response_format: body.response_format ?? { type: "json_object" },
     }) : undefined,
-    fetch: (url, options) => fetch(url, { ...options, redirect: "error", cache: "no-store" }),
+    fetch: (url, options) => send(url, { ...options, redirect: "error", cache: "no-store" }),
   });
   return adapter.chatModel(config.model);
 }
 
 // Listing models exercises the configured endpoint without sending a prompt or profile.
 export async function checkAIConnection(): Promise<AIStatus> {
-  const config = configuration();
+  const config = resolveAI();
   const status = statusOf(config);
   if ("error" in config) return status;
   const failed = (message: string) => ({ ...status, ok: false, message });

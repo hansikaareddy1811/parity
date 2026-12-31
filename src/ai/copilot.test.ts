@@ -17,6 +17,7 @@ const configuredModel = "test-model";
 let workspace: Workspace;
 
 beforeEach(() => {
+  vi.stubEnv("NODE_ENV", "development");
   vi.stubEnv("AI_PROVIDER", "ollama");
   vi.stubEnv("AI_BASE_URL", "");
   vi.stubEnv("AI_MODEL", configuredModel);
@@ -186,6 +187,26 @@ it("rejects cross-company requests, stale providers and arbitrary history before
   expect((await send("Total debt?", { provider: "groq" })).status).toBe(503);
   expect((await send("Total debt?", { messages: ["untrusted"] })).status).toBe(400);
   expect(mockFetch).not.toHaveBeenCalled();
+});
+
+it("answers from verified evidence when production has no model", async () => {
+  vi.stubEnv("NODE_ENV", "production");
+  const reply = await send("What is our DSCR?", {provider:"local"});
+  expect(await reply.text()).toContain("[Source: Loan Ledger");
+  expect(mockFetch).not.toHaveBeenCalled();
+});
+
+it("gives incoming credentials priority, without forwarding a provider's error body", async () => {
+  mockFetch.mockResolvedValueOnce(new Response("private-token", {status:401}));
+  const reply = await POST(new Request("http://localhost/api/copilot", {
+    method:"POST", headers: { "content-type":"application/json", "x-ai-provider":"gemini",
+      "x-ai-model":"gemini-2.5-flash", "x-ai-api-key":"private-token" },
+    body: JSON.stringify({ companyId:company.id, provider:"gemini", question:"What is our DSCR?" }),
+  }));
+  const body = await reply.text();
+  expect(body).toContain("Invalid or revoked API key for Gemini.");
+  expect(body).not.toContain("private-token");
+  expect(String(mockFetch.mock.calls[0]?.[0])).toContain("generativelanguage.googleapis.com");
 });
 
 it("never estimates missing observations or uses a different fiscal period", async () => {

@@ -1,6 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getAIStatus } from "@/ai/client";
+import { resolveAI } from "@/lib/ai/request";
 import { extractDocument, mapPdf, MappingError, ParseError } from "@/ai/extract";
 import { privateRepository, getViewer } from "@/lib/session";
 import type { ImportResult } from "@/db/review";
@@ -17,11 +17,7 @@ function fail(error: string, status = 400) {
   return Response.json({ error }, { status });
 }
 
-// Never let a stale browser silently move a local retry to a cloud provider.
-function mappingAllowed(provider: unknown) {
-  const selected = getAIStatus().provider;
-  return provider === selected || (!provider && selected === "ollama");
-}
+const needKey = () => Response.json({ code: "BYOK_REQUIRED", error: "Add your own API key (BYOK) to map PDF text." }, { status: 428 });
 
 async function attempt(run: () => Promise<Extraction>): Promise<ImportResult> {
   try {
@@ -47,19 +43,22 @@ export async function POST(request: Request) {
     if (profile?.company.isDemo && !preview) return fail("Demo profiles are read-only. Preview the file in Data Hub.", 403);
     if (!profile && !preview) return fail("Select a company before importing.", 409);
     const companyId = profile?.company.id;
+    const config = resolveAI(request.headers);
+    if ("error" in config && config.invalid) return fail(config.error);
     const type = request.headers.get("content-type") ?? "";
     let result: ImportResult;
     let documentId: string;
     if (type.startsWith("application/json")) {
       if (preview || !companyId || !repository) return fail("Preview requires an uploaded file.", 400);
       const retry = retryInput.safeParse(await request.json().catch(() => null));
-      if (!retry.success || retry.data.companyId !== companyId || !mappingAllowed(retry.data.provider)) {
+      if (!retry.success || retry.data.companyId !== companyId || !("error" in config) && retry.data.provider !== config.provider) {
         return fail("Check the active company and configured provider.", 409);
       }
+      if ("error" in config) return needKey();
       const { revision } = retry.data;
       documentId = retry.data.documentId;
       const evidence = await repository.getMappingEvidence(companyId, documentId, revision);
-      result = await attempt(() => mapPdf(evidence));
+      result = await attempt(() => mapPdf(evidence, config, request.signal));
       await repository.retryMapping(companyId, documentId, revision, result);
     } else if (type.startsWith("multipart/form-data")) {
       const form = await request.formData().catch(() => null);
@@ -72,14 +71,19 @@ export async function POST(request: Request) {
       if (fileName.length > 160 || (format !== "xlsx" && format !== "csv" && format !== "pdf")) {
         return fail("Use an XLSX, UTF-8 CSV or searchable PDF.", 415);
       }
-      if (format === "pdf" && !mappingAllowed(form.get("provider"))) {
+      const selectedProvider = form.get("provider") ?? request.headers.get("x-ai-provider");
+      if (format === "pdf" && !("error" in config) && selectedProvider && selectedProvider !== config.provider) {
         return fail("PDF provider changed. Reload Data Hub before sending text.", 409);
       }
       const bytes = new Uint8Array(await file.arrayBuffer());
       if ((format === "xlsx" && (bytes[0] !== 80 || bytes[1] !== 75))
         || (format === "pdf" && !new TextDecoder().decode(bytes.subarray(0, 1024)).includes("%PDF-"))
         || (format === "csv" && bytes.includes(0))) return fail("The file content does not match its extension.", 415);
-      result = await attempt(() => extractDocument(bytes, format));
+      if (format === "pdf") {
+        if ("error" in config) return needKey();
+        if (!selectedProvider && config.provider !== "ollama") return fail("Select the PDF provider in Data Hub.", 409);
+      }
+      result = await attempt(() => extractDocument(bytes, format, "error" in config ? undefined : config, request.signal));
       if (preview) {
         if ("error" in result) return fail(result.error, 422);
         return Response.json({ records: result.extraction.records }, { headers: { "Cache-Control": "private, no-store" } });

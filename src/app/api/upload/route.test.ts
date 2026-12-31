@@ -31,6 +31,7 @@ async function setup(isDemo = false) {
     generate.mockReset();
     await rm(dir, { recursive: true, force: true });
   });
+  vi.stubEnv("NODE_ENV", "development");
   vi.stubEnv("AI_PROVIDER", "ollama");
   vi.stubEnv("AI_BASE_URL", "");
   const store = createLocalStore(join(dir, "db.json"));
@@ -52,6 +53,16 @@ function upload(bytes: Uint8Array, id = companyId, provider = "ollama") {
   body.set("file", new File([Uint8Array.from(bytes)], "statement.pdf", { type: "application/pdf" }));
   return POST(new Request(endpoint, { method: "POST", body }));
 }
+
+it("requires a key before attempting custom PDF mapping in production without server AI", async () => {
+  const repo = await setup();
+  vi.stubEnv("NODE_ENV", "production");
+  const response = await upload(new TextEncoder().encode("%PDF-1.7"));
+  expect(response.status).toBe(428);
+  expect(await response.json()).toMatchObject({ code: "BYOK_REQUIRED" });
+  expect(generate).not.toHaveBeenCalled();
+  expect((await repo.getIntake(companyId))?.history).toHaveLength(0);
+});
 
 it("refuses demo writes before mapping or staging the file", async () => {
   const repo = await setup(true);

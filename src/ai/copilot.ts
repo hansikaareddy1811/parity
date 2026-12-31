@@ -1,7 +1,8 @@
 import { streamText } from "ai";
 import { z } from "zod";
 import type { Workspace } from "@/lib/workspace";
-import { getAIModel, getAIStatus } from "./client";
+import { ProviderError, runAI, type Config } from "@/lib/ai/request";
+import { getAIModel } from "./client";
 import { buildClaims, type Claims } from "./copilot-evidence";
 
 export const unavailable = "Co-Pilot could not reach the selected model. Check the connection and try again.";
@@ -37,9 +38,10 @@ function parseJSON(text: string): unknown {
   try { return JSON.parse(text); } catch { return null; }
 }
 
-export async function answerQuestion(workspace: Workspace, question: string, signal: AbortSignal) {
+export async function answerQuestion(workspace: Workspace, question: string, signal: AbortSignal, config?: Config | null) {
   const claims = buildClaims(workspace, question);
   if (!claims.length) return [missing];
+  if (config === null) return verifiedAnswers(claims, JSON.stringify({ answers: claims.slice(0, 4).map(({ id, template }) => ({ id, template })) }));
   const snapshot = {
     period: workspace.periodLabel, scope: "consolidated", currency: workspace.company.currency,
     unit: "crore", synthetic: workspace.company.isDemo,
@@ -50,22 +52,24 @@ export async function answerQuestion(workspace: Workspace, question: string, sig
   const json = JSON.stringify(snapshot);
   if (json.length > 24000) return ["Please narrow the question to one lender, project or financial measure."];
   try {
-    const result = streamText({
-      model: getAIModel(),
-      system: instructions + "\n" + json,
-      prompt: question,
-      maxRetries: 0,
-      maxOutputTokens: 1024,
-      // Ollama may need to load the model into memory on the first question.
-      abortSignal: AbortSignal.any([signal, AbortSignal.timeout(getAIStatus().provider === "ollama" ? 150_000 : 45_000)]),
-      // Provider exceptions may include the prompt. Never log the raw error.
-      onError: () => {},
+    return await runAI(config, signal, 45_000, async (abortSignal, send) => {
+      const result = streamText({
+        model: getAIModel(config, send),
+        system: instructions + "\n" + json,
+        prompt: question,
+        maxRetries: 0,
+        maxOutputTokens: 1024,
+        abortSignal,
+        // Provider exceptions may include the prompt. Never log the raw error.
+        onError: () => {},
+      });
+      // Never proxy partial model tokens, tool calls or provider error messages.
+      // Validate the complete selection before streaming even its first claim.
+      const [text, reason] = await Promise.all([result.text, result.finishReason]);
+      return reason === "stop" ? verifiedAnswers(claims, text) : [unavailable];
     });
-    // Never proxy partial model tokens, tool calls or provider error messages.
-    // Validate the complete selection before streaming even its first claim.
-    const [text, reason] = await Promise.all([result.text, result.finishReason]);
-    return reason === "stop" ? verifiedAnswers(claims, text) : [unavailable];
-  } catch {
+  } catch (error) {
+    if (error instanceof ProviderError) return [error.message];
     return [unavailable];
   }
 }
