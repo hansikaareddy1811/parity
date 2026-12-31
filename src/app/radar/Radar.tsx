@@ -1,31 +1,23 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { useSandbox } from "@/sandbox/SandboxProvider";
-import { Instrument } from "@/components/three/Instrument";
-import type { HealthInstrumentProps } from "@/components/three/types";
+import { PrecisionDatumRail } from "@/components/radar/PrecisionDatumRail";
+import { pillars as groups, railReadings, type RailReading } from "@/lib/datum-rail";
 import Link from "next/link";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { ArrowUpRight, ChevronDown, CircleAlert, Info, TriangleAlert } from "lucide-react";
 import { SectionTitle } from "@/components/pilot/Panel";
 import type { HealthScorecard, IndicatorStatus } from "@/engine/ratios";
 import type { RedFlag } from "@/engine/red-flags";
-import { covenantMultiple, money, multiple, pct } from "@/lib/format";
+import { money, multiple, pct } from "@/lib/format";
 import styles from "./radar.module.css";
 
-const groups = {
-  liquidity: "Liquidity", solvency: "Solvency", profitability: "Profitability",
-  efficiency: "Efficiency", cashFlow: "Cash Flow", debtServicing: "Debt Servicing",
-} as const;
 type Group = keyof typeof groups;
 type Metric = keyof HealthScorecard["ratios"];
 const tone = { healthy: "good", watch: "watch", distressed: "bad" };
 const signals = { healthy: "Healthy", watch: "Watch", distressed: "Distressed" };
 const groupKeys = Object.keys(groups) as Group[];
-const headline: Record<Group, Metric> = {
-  liquidity: "currentRatio", solvency: "debtToEquity", profitability: "netMarginPct",
-  efficiency: "assetTurnover", cashFlow: "freeCashFlow", debtServicing: "dscr",
-};
 const amounts = (value: number | null) => value === null ? "—" : money(value) + " Cr";
 const metrics: Record<Metric, [Group, string, (value: number | null) => string, string]> = {
   currentRatio: ["liquidity", "Current ratio", multiple, "Current assets ÷ current liabilities"],
@@ -51,50 +43,6 @@ function StatusTag({ status }: { status: IndicatorStatus }) {
     <span className={`${styles.tag} ${tone[status]}`}>
       <span className="dot" /><span className={styles.statusLabel}>{signals[status]}</span>
     </span>
-  );
-}
-
-// The dial shows one of three categorical positions, not an invented numerical score.
-const dials = {
-  distressed: { rotation: -53, inset: "86%" },
-  watch: { rotation: 0, inset: "50%" },
-  healthy: { rotation: 53, inset: "14%" },
-};
-function Dial({ status }: { status: IndicatorStatus }) {
-  const dial = dials[status];
-  return (
-    <svg viewBox="0 0 120 66" aria-hidden className={`${styles.dial} ${tone[status]}`} fill="none">
-      <path d="M6 60 A54 54 0 0 1 114 60" stroke="var(--line)" strokeWidth="10" pathLength="48" strokeDasharray=".63 .37" />
-      <path d="M6 60 A54 54 0 0 1 114 60" stroke="currentColor" strokeWidth="10" pathLength="48.0"
-        strokeDasharray=".63 .37" style={{ clipPath: `inset(0 ${dial.inset} 0 0)` }} />
-      <path d="M16 60 A44 44 0 0 1 104 60" stroke="var(--line)" />
-      <g transform={`rotate(${dial.rotation} 60 60)`}>
-        <path d="M60 13 L62 60 H58 Z" fill="var(--ink)" />
-        <circle cx="60" cy="60" r="4.3" fill="var(--ink)" />
-        <circle cx="60" cy="60" r="1.5" fill="var(--paper)" />
-      </g>
-    </svg>
-  );
-}
-
-function Scorecards({ indicators, onSelect, onHover, hovered }: HealthInstrumentProps) {
-  return (
-    <section className={styles.scorecards} aria-label="Financial health scorecard">
-      {indicators.map(({ name, value, status }, index) => {
-        const [, label] = metrics[headline[groupKeys[index]!]];
-        return (
-          <article key={name} data-status={status} data-active={hovered === index}
-            onPointerEnter={() => onHover(index)} onPointerLeave={() => onHover(null)}>
-            <h2>{name}</h2>
-            <div className={styles.reading}>{value}</div>
-            <div className={styles.measure}>{label}</div>
-            <div className={styles.tileFoot}><StatusTag status={status} /><Dial status={status} /></div>
-            <button type="button" className={styles.inspect} aria-label={"Inspect " + name + " ratios"}
-              onFocus={() => onHover(index)} onBlur={() => onHover(null)} onClick={() => onSelect(index)} />
-          </article>
-        );
-      })}
-    </section>
   );
 }
 
@@ -204,33 +152,17 @@ function RatioLedger({ score, group, setGroup, dscr }: {
   );
 }
 
-export function Radar(props: { score: HealthScorecard; flags: RedFlag[] }) {
+export function Radar(props: { score: HealthScorecard; flags: RedFlag[]; readings: RailReading[] }) {
   const { isDemo, computed } = useSandbox();
   const score = isDemo ? computed.scorecard : props.score;
-  const term = isDemo ? computed.debt.covenants.find(c => c.metric === "DSCR") : undefined;
-  const dscr = term ? covenantMultiple(score.ratios.dscr, term.threshold, term.afterStatus === "breach" ? term.operator : undefined)
-    : multiple(score.ratios.dscr);
+  const readings = isDemo
+    ? railReadings(score, computed.base.statement, computed.debt, computed.refinancedPrincipal)
+    : props.readings;
+  const dscr = readings.find(row => row.id === "debtServicing")!.live;
   const flags = isDemo ? computed.flags : props.flags;
   const [group, setGroup] = useState("all");
-  const [hovered, onHover] = useState<number | null>(null);
-  const onSelect = useCallback((index: number) => {
-    setGroup(groupKeys[index]!);
-    const ledger = document.getElementById("ratio-ledger");
-    ledger?.focus({ preventScroll: true });
-    ledger?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-  }, [setGroup]);
-  const indicators = groupKeys.map(key => {
-    const metric = headline[key];
-    const format = metrics[metric][2];
-    const value = score.ratios[metric];
-    return { name: groups[key], value: metric === "freeCashFlow" ? money(value) : metric === "dscr" ? dscr : format(value), status: score.indicators[key] };
-  });
-  const data = { indicators, hovered, onHover, onSelect, level: isDemo && computed.isSolved };
   return <>
-    <div className={styles.instrumentTray}>
-      <Instrument kind="health" data={data} />
-      <Scorecards {...data} />
-    </div>
+    <PrecisionDatumRail readings={readings} solved={isDemo && computed.isSolved} onSelect={setGroup} />
     <FlagFeed flags={flags} />
     <RatioLedger dscr={dscr} score={score} group={group} setGroup={setGroup} />
   </>;

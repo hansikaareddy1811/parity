@@ -105,9 +105,9 @@ const Pan = memo(function Pan() {
   );
 });
 
-// One fitted lacquer block and one metal seam per facility, in two draw calls.
+// One fitted lacquer weight and one metal seam per facility, in two draw calls.
 function DebtStack({ loans, beforeTotalDebt }: Pick<DebtInstrumentProps, "loans" | "beforeTotalDebt">) {
-  const blocks = useRef<InstancedMesh>(null);
+  const weights = useRef<InstancedMesh>(null);
   const seams = useRef<InstancedMesh>(null);
   const matrix = useMemo(() => new Matrix4(), []);
   const unit = Number(beforeTotalDebt) > 0 ? 1.32 / Number(beforeTotalDebt) : 0;
@@ -115,7 +115,7 @@ function DebtStack({ loans, beforeTotalDebt }: Pick<DebtInstrumentProps, "loans"
   const goals = loans.map(loan => Number(loan.afterPrincipal) * unit);
 
   useFrame(({ invalidate }, delta) => {
-    if (!blocks.current || !seams.current) return;
+    if (!weights.current || !seams.current) return;
     let moving = false;
     let y = 0;
     let visible = 0;
@@ -126,14 +126,14 @@ function DebtStack({ loans, beforeTotalDebt }: Pick<DebtInstrumentProps, "loans"
       if (height === 0) continue;
       const seam = Math.min(0.026, height * 0.16);
       matrix.makeScale(1.34, height - seam, 1).setPosition(0, y + (height - seam) / 2, 0);
-      blocks.current.setMatrixAt(visible, matrix);
+      weights.current.setMatrixAt(visible, matrix);
       matrix.makeScale(1.29, seam, 0.962).setPosition(0, y + height - seam / 2, 0);
       seams.current.setMatrixAt(visible, matrix);
       visible++;
       y += height;
     }
-    blocks.current.count = seams.current.count = visible;
-    blocks.current.instanceMatrix.needsUpdate = true;
+    weights.current.count = seams.current.count = visible;
+    weights.current.instanceMatrix.needsUpdate = true;
     seams.current.instanceMatrix.needsUpdate = true;
     if (moving) invalidate();
   });
@@ -141,7 +141,7 @@ function DebtStack({ loans, beforeTotalDebt }: Pick<DebtInstrumentProps, "loans"
   if (!loans.length) return null;
   return (
     <group position-y={0.228}>
-      <instancedMesh ref={blocks} args={[undefined, undefined, loans.length]} frustumCulled={false}>
+      <instancedMesh ref={weights} args={[undefined, undefined, loans.length]} frustumCulled={false}>
         <RoundedBoxGeometry radius={0.045} smoothness={1} bevelSegments={1} />
         <meshStandardMaterial {...lacquer} />
       </instancedMesh>
