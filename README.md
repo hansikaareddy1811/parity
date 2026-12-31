@@ -18,7 +18,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/radar-dark.png">
-  <img src="docs/images/radar-light.png" width="100%" alt="Parity’s Diagnostic Radar for Sample EV &amp; Solar Co. shows a cash shortfall in week 9, six financial indicators and a list of actions.">
+  <img src="docs/images/radar-light.png" width="100%" alt="Parity’s Diagnostic Radar for Sample EV &amp; Solar Co. shows a cash shortfall in week 9, the six faders of the Precision Datum Rail and a list of actions.">
 </picture>
 
 ## Quick start
@@ -32,11 +32,13 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000) to see the dashboard.
+Open [localhost:3000](http://localhost:3000), choose a demo company and select **Launch Sandbox**. Use **?** beside the theme switch to open the guide.
 
 ## Try a turnaround
 
 Start with **Sample EV & Solar Co. · FY25**. The company has ₹18.50 crore in cash. By week 9, it can’t cover its payments.
+
+In **Radar**, the bronze line marks the healthy threshold for each pillar. Select the **Liquidity** fader or its card to see how current assets compare with bills due within a year. Press **Esc** to close the details.
 
 1. Open **Survival** and find the week the cash curve crosses zero.
 2. Select **Simulate Turnaround** in the sidebar. Compare the two curves.
@@ -69,7 +71,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 - **Local development** — Leave `DATABASE_URL` empty. Parity keeps company records and local sign-ins under `.data/`.
 - **Neon PostgreSQL** — Set `DATABASE_URL` and run `npm run db:push` to create the tables. See the [deployment guide](docs/architecture.md#vercel-configuration) for hosted accounts.
-- **Document extraction** — Configure a [model provider](docs/architecture.md#provider-configuration) to map PDF text into financial records. Excel and CSV templates work without a model.
+- **Document extraction** — Open **AI Key (BYOK)** to test and save a personal key or configure a [server provider](docs/architecture.md#provider-configuration). PDF mapping sends selected text to that provider. Clear your key on a shared device. Excel and CSV templates work without a model.
 
 Restart the app after changing the settings. Keep `.env.local` and `.data/` private.
 

@@ -62,7 +62,7 @@ npm run test:sandbox
 npm run test:export-load
 ```
 
-The sandbox command runs the WebGL and offline Co-Pilot journeys, the [manual control and storage cases](../tests/browser/sandbox-controls.mjs), and the [failure and retry cases](../tests/browser/resilience.mjs). The two latter scripts also accept the `HELIOS_BROWSER` environment variable for a locally installed Chromium channel.
+The sandbox command runs the SVG Datum Rail, WebGL debt balance and offline Co-Pilot journeys, the [manual control and storage cases](../tests/browser/sandbox-controls.mjs), and the [failure and retry cases](../tests/browser/resilience.mjs). The two latter scripts also accept the `HELIOS_BROWSER` environment variable for a locally installed Chromium channel.
 
 Each command should exit successfully. The regression suites use ordinary assertions, with no expected-failure exceptions. The original engine coverage requirements remain in force.
 

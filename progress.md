@@ -1,6 +1,6 @@
 # Parity Turnaround OS · Progress
 
-**Parity v1.0 production-ready · Phase C complete.** All required checks passed on the local production build with Neon. The three public cases remain browser-isolated across modules 00–05. The [regression report](docs/regression.md) preserves the original failures and verification results.
+**Parity v1.1 complete · Precision Datum Rail, welcome, in-app guide and personal AI keys.** All local verification and regression checks passed. The three public cases remain browser-isolated across modules 00–05. The [regression report](docs/regression.md) preserves the original failures and verification results.
 
 | Phase | Status | Completion evidence required |
 | --- | --- | --- |
@@ -12,6 +12,27 @@
 | A · Parity and Kinetic Japanese Joinery | Complete | Six modules in two themes, procedural Radar and Debt instruments, accessible alternatives, branded exports and the renamed demo. |
 | B · Browser-local sandbox | Complete | Three validated presets, live rescue objectives, per-preset storage, offline cited Co-Pilot answers and live PDF/Excel reports. |
 | C · Production readiness | Complete | Neon, self-hosted Better Auth, isolated private workspaces and the public sandbox passed the local production gate. |
+| v1.1 · Precision Datum Rail, welcome, guide and BYOK | Complete | Interactive Radar, orientation, account-scoped keys, provider resolution and browser regression checks passed. |
+
+## Parity v1.1 · 2026-12-31
+
+The [Precision Datum Rail](src/components/radar/PrecisionDatumRail.tsx) uses six HTML buttons and inline SVG. Faders and cards share selection, a keyboard-accessible inspector, the ratio filter and direct links to the appropriate module. Each [reading](src/lib/datum-rail.ts) uses the engine grade and a calibrated 8–92% scale with parity at 50%. A lower debt-to-equity ratio means more headroom. Debt servicing distinguishes the healthy DSCR floor of 1.50× from the loan covenant and shows interest coverage separately.
+
+Completing a rescue triggers a brief upward sweep. The faders then settle at actual readings because clearing the three objectives can leave other risks. Reduced motion skips the sweep. WebGL remains confined to the Debt Lab balance. Updated both README screenshots, the orientation diagrams, the guide and the design notes.
+
+The [welcome screen](src/app/Welcome.tsx) follows the existing Shoji reveal and launches any of three browser-only demos in one click. The private path checks the account and opens Data Hub after sign-in. The [guide](src/components/pilot/GuideDrawer.tsx) explains how to read the Datum Rail, links back to Welcome and resets the active demo. Both paths fit the tested 1280 × 720 desktop and 390 × 844 phone. Shorter or narrower screens can scroll vertically.
+
+[AI key settings](src/components/pilot/ByokModal.tsx) are shared by Welcome, Help, Co-Pilot and Data Hub. The active account and anonymous visitor have separate browser keys. Same-tab and cross-tab changes update immediately. Sign-out clears the active account entry. Browser storage is readable by someone with access to that browser profile. Anonymous keys stay until manually cleared.
+
+The [server resolver](src/lib/ai/request.ts) validates personal credentials against fixed destinations before considering server settings. OpenAI uses its [documented chat endpoint](https://platform.openai.com/docs/api-reference/chat/create) at `/v1/chat/completions`. Ollama requires explicit development configuration. The demo stays local. Private chat can answer from verified claims without credentials. PDF mapping returns `BYOK_REQUIRED` when unconfigured. Custom uploads still require a session. A regression caught invalid PDF content returning a provider conflict, and the corrected route now returns HTTP 415 for a mislabelled file.
+
+- `npx vitest run` passed 231/231 and `npm run test:regression` passed 139/139. `npx tsc --noEmit`, `npm run lint -- --max-warnings 0` and `npm run build` passed. The repository scan found no retired Radar references outside historical notes. Git confirmed no changes to `src/engine/` or `IntroReveal.tsx`.
+- Checked light and dark screenshots. Fixed a phone label overlap and a JSX lint error. With telemetry open, ten widths from 320 to 1920 px passed channel alignment, datum midpoint and page overflow checks. Nested Escape, reduced motion and the browser console were clean.
+- `node tests/browser/orientation.mjs` passed preset launch, two-tab key sync, unsaved connection tests, key masking, nested dialogs, keyboard and backdrop dismissal, navigation and responsive layout.
+- `npm run test:browser` passed 23/23 on disposable local accounts, including scoped request headers, key clearing on sign-out, PDF review and company isolation.
+- `npm run test:sandbox` passed 21/21 public demo groups, including all six fader and card interactions, the rescue sweep, the debt balance, forecast controls, year selection, Co-Pilot and both exports.
+
+Provider tests used controlled responses. No paid provider, production account, deployment or live Neon write was needed. Node emitted its experimental SQLite notice. The AI SDK warned about the existing generateObject API and the test provider’s structured response support. No TypeScript or ESLint warnings remained. Verification ended locally.
 
 ## README · 2026-12-31
 

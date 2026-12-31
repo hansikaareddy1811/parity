@@ -13,7 +13,7 @@ The first scan should tell a CFO which company is open, how long its cash lasts,
 | Inlay · `--bronze` | `#A6895B` | `#B89B6A` |
 | Shared 1px edge · `--line` | Bronze at 35% | Bronze at 35% |
 
-The Flight Strip, Switchboard, KPI trays and ledgers meet along shared bronze hairlines. Keep corners square or within 2px. The paper grain is a local SVG noise tile in a fixed, pointer-transparent layer at 0.03 opacity. Avoid gradients, neon effects and CSS shadows. Only the Co-Pilot drawer uses frosted glass. Only the 3D models cast contact shadows.
+The Flight Strip, Switchboard, KPI trays and ledgers meet along shared bronze hairlines. Keep corners square or within 2px. The paper grain is a local SVG noise tile in a fixed, pointer-transparent layer at 0.03 opacity. Avoid gradients, neon effects and CSS shadows. Only the Co-Pilot drawer uses frosted glass. Only the Debt Lab balance casts contact shadows.
 
 Use the two-piece P in [icon.svg](../src/app/icon.svg) in the Flight Strip and browser tab. Keep its light stem, bronze crossbar and dark field legible at 16px. Repeat the mark in the PDF masthead. Keep the Parity name in page titles, workbook titles, sheet mastheads and print footers.
 
@@ -25,7 +25,7 @@ Use Instrument Serif for headings and JetBrains Mono for badges and figures. Loa
 | --- | --- | --- |
 | Cinnabar Vermilion `#C83E2B` | Distress, negative cash, covenant breach, exit | Distressed · Breach · Exit |
 | Moss Jade `#2E6F56` | Healthy operation, cash unlocked, continuation | Healthy · Unlocked · Continue |
-| Ochre Amber `#B87A28` | Watch condition, pending review | Watch · Review |
+| Amber `#C27D2B` | Watch condition, pending review | Watch · Review |
 
 Use these colors only for status. Match each mark with a readable ink label, icon or line pattern. Reserve hairlines for structural separation. Use ink for focus rings and essential control boundaries. Check text and controls against both surfaces, especially small amber labels.
 
@@ -34,6 +34,10 @@ Use these colors only for status. Match each mark with a readable ink label, ico
 [IntroReveal](../src/components/pilot/IntroReveal.tsx) sits above the live layout on the first visit in a tab. Two paper panels share a 1px brushed bronze seam. Center the Instrument Serif wordmark over an 11px JetBrains Mono subtitle and a 160px bronze line. Draw the line over 750ms, fade the lockup at 800ms and open the panels from 900ms to 1450ms. Release pointer input as the fade begins.
 
 The `parity:intro-seen` session flag prevents replay. Skip the entrance for reduced motion or unavailable session storage. A click or keypress dismisses it immediately. Preserve the dashboard's focus order.
+
+## Welcome and help
+
+After the first reveal, the root page offers a one-click preset launch and a separate private workspace. The preview faders illustrate a distressed company and a recovery above the Parity Datum. The question mark in the Flight Strip opens a keyboard-accessible guide with the module map and sandbox reset. Welcome, the guide, Data Hub and Co-Pilot share one AI key form. Jade indicates a saved browser configuration. The connection test uses the current draft and is cleared on any edit.
 
 ## Account access
 
@@ -73,17 +77,18 @@ A completed mission levels both models while the inlays, tile statuses, grade an
 
 ## Interactive instruments
 
-Both instruments live in [src/components/three](../src/components/three). The ledger and controls remain usable while the viewport loads. `Instrument.tsx` reserves a 240px frame with a bronze edge, draws the HTML labels and loads `InstrumentCanvas.tsx` using `next/dynamic` with SSR disabled. Its server output is a hairline skeleton. `CanvasBoundary.tsx` checks reduced motion and WebGL2 support on the client. Render the CSS elevation or balance on reduced motion, unavailable WebGL, context loss or a render failure.
+[Precision Datum Rail](../src/components/radar/PrecisionDatumRail.tsx) renders six HTML buttons with inline SVG graduations and a common bronze datum at 50%. The active engine grade sets the band. Distance from the healthy threshold sets travel within it, bounded by 8% and 92%. Lower debt to equity is favorable. A solved rescue sweeps the faders upward before they settle at the measured values. Preserve grades throughout. Select a fader or its card to inspect inputs, thresholds and actions. Escape closes the inspector. Reduced motion skips the sweep.
 
-Use procedural geometry, a generated grain texture and standard materials. Hinoki is `#D8C3A5`, urushi is `#181716`, ceramic is `#FAF7F2` and bronze is `#B89B6A` with metalness 0.85 and roughness 0.28. Avoid model files and remote lighting maps. The shared orthographic camera follows the pointer slightly. A warm key, cool fill and soft contact shadows show depth. Keep the camera still at rest. Use demand rendering, bounded pixel density and time-based interpolation in `useFrame`. Invalidate frames until motion settles.
+Only Debt Lab loads [the balance](../src/components/three). The ledger and controls remain usable while the viewport loads. `Instrument.tsx` reserves a 240px frame with a bronze edge, draws the HTML labels and loads `InstrumentCanvas.tsx` using `next/dynamic` with SSR disabled. Its server output is a hairline skeleton. `CanvasBoundary.tsx` checks reduced motion and WebGL2 support on the client. Render the CSS balance on reduced motion, unavailable WebGL, context loss or a render failure.
 
-- **01 Radar** places `JoineryHealthMonolith` above six tiles. Use the same indicator order, labels, values and statuses throughout. In scene units, healthy blocks sit flush, watch blocks rise 0.18 and advance 0.12, and distressed blocks rise 0.38, advance 0.28 and tilt 0.08 radians. Hovering a block or focusing its tile highlights the indicator and displays its value and status. Activating either filters and focuses the ratio ledger.
-- **04 Debt Lab** places `DebtEquilibriumSculpture` beside the controls. Each loan contributes a lacquer block scaled to its outstanding principal. Paydown shortens the stack and levels the beam. The ceramic counterweight responds to the change in DSCR. Each covenant has one ring that tilts on breach and levels on cure. Drive travel and color directly from the same before and after engine outputs as the ledger. Preserve missing DSCR as unavailable.
+Use procedural geometry and standard materials for the balance. Urushi is `#181716`, ceramic is `#FAF7F2` and bronze is `#B89B6A` with metalness 0.85 and roughness 0.28. Avoid model files and remote lighting maps. The orthographic camera follows the pointer slightly. A warm key, cool fill and soft contact shadows show depth. Keep the camera still at rest. Use demand rendering, bounded pixel density and time-based interpolation in `useFrame`. Invalidate frames until motion settles.
+
+- **04 Debt Lab** places `DebtEquilibriumSculpture` beside the controls. Each loan contributes a lacquer weight scaled to its outstanding principal. Paydown shortens the stack and levels the beam. The ceramic counterweight responds to the change in DSCR. Each covenant has one ring that tilts on breach and levels on cure. Drive travel and color directly from the same before and after engine outputs as the ledger. Preserve missing DSCR as unavailable.
 
 ## Interaction and evidence
 
 - Use Tailwind v4 tokens for surfaces, ink, lines and signals. Use Radix primitives for sliders, tabs and dialogs, including the drawer. Give each slider a label, unit, current value, keyboard operation and a precise input alternative. Provide a reset to the verified baseline.
-- Render engine results in Recharts with sparse ticks and hairline grids. Use custom SVG gauges for the scorecard. Pair charts with accessible text and ledger values. Mark Day Zero with a labelled point. If cash stays positive, state that no depletion occurs within 13 weeks.
+- Render engine results in Recharts with sparse ticks and hairline grids. Use inline SVG faders for the scorecard. Pair charts with accessible text and ledger values. Mark Day Zero with a labelled point. If cash stays positive, state that no depletion occurs within 13 weeks.
 - In 00, show parsing, mapping and Review & Confirm as separate steps. Identify whether mapping is local or uses the configured cloud provider before processing. If a PDF has no readable text, offer a searchable replacement or the relevant ledger template. If mapping fails, offer a retry without re-uploading the same file.
 - Keep uploaded drafts in 00 until human confirmation. Distinguish a verified zero from unavailable data. Show an em dash with the reason and a route to review missing inputs. Distinguish loading, empty, failed and stale results. Never display an old scenario under new assumptions.
 - Keep citations beside Co-Pilot claims and let users inspect the cited statement, period and source location. Keep unavailable answers explicit. See the [grounding skill](../skills/ai-grounding/SKILL.md).

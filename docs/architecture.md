@@ -10,7 +10,7 @@ After hydration the browser restores `parity:sandbox:v1:active` and the selected
 
 [computeSandbox](../src/sandbox/compute.ts) passes the merged projects and verified statements through the same pure preparation and engine functions used by the private workspace. The 13-week plan retains its contractual debt schedule. Only explicit project exits fund optional debt paydown. Mission and report verdicts use 12% baseline WACC. The Capital sensitivity slider is a temporary comparison. Saved debt terms are replayed with current project decisions.
 
-For these synthetic cases, the projection assumes that an extension of at least 12 months moves the disclosed scheduled principal out of current liabilities. This changes the current ratio without creating cash or reducing total debt. The Debt Lab and dossier identify that assumption. The private debt model keeps the original liability split. A solved mission levels the two instruments. The grade and status colors continue to report the calculated bands, including residual leverage risk.
+For these synthetic cases, the projection assumes that an extension of at least 12 months moves the disclosed scheduled principal out of current liabilities. This changes the current ratio without creating cash or reducing total debt. The Debt Lab and dossier identify that assumption. The private debt model keeps the original liability split. A solved mission levels the debt balance and briefly sweeps the Radar faders upward before they settle at the measured values. The grade and status colors continue to report the calculated bands, including residual leverage risk.
 
 Demo Co-Pilot maps prompts to cited local engine results without a provider call. Demo imports use an explicit preview request, parse in memory and return unconfirmed cells for viewing only. Profile edits, confirmations, normal uploads and retries, project writes and scenario writes reject the demo at the server boundary. Anonymous visitors are prompted to sign in before any upload or preview. The browser sends the active projection to the export POST routes. Each handler validates the controls, company identifier and year, then recomputes the report from its own matching snapshot. Requests from older clients without a year default to FY25. GET continues to use the repository. Private files and real profiles require a separately secured workspace.
 
@@ -61,19 +61,19 @@ The browser sends the decision displayed in Capital along with its replacement. 
 
 ## Provider configuration
 
-Use `ai` and `@ai-sdk/openai-compatible` on the server. Connect the drawer to the application's validated stream with `@ai-sdk/react`. Keep provider URLs, models and credentials on the server. Use the same configuration for both tasks. These are the proposed defaults for each configured provider.
+The [resolver](../src/lib/ai/request.ts) accepts a complete browser credential first, then the selected server provider. Browser requests can select a provider and model but cannot set a destination. Redirects are refused. Only explicit development configuration enables local Ollama. The sandbox answers in the browser. A verified workspace without a provider uses its own deterministic evidence for chat and requires a key before PDF mapping. Spreadsheet parsing stays independent.
 
-| `AI_PROVIDER` | `AI_BASE_URL` | `AI_MODEL` | `AI_API_KEY` |
-| --- | --- | --- | --- |
-| `ollama` | `http://localhost:11434/v1` | [`gemma4:26b-a4b`](https://ollama.com/library/gemma4:26b-a4b) | Optional locally |
-| `groq` | `https://api.groq.com/openai/v1` | [`openai/gpt-oss-120b`](https://console.groq.com/docs/model/openai/gpt-oss-120b) | Required |
-| `openrouter` | `https://openrouter.ai/api/v1` | [`qwen/qwen3.8-27b`](https://openrouter.ai/qwen/qwen3.8-27b) | Required |
+| Provider | API base | Default model |
+| --- | --- | --- |
+| Groq | https://api.groq.com/openai/v1 | `llama-3.3-70b-versatile` |
+| OpenRouter | https://openrouter.ai/api/v1 | `meta-llama/llama-3.3-70b-instruct:free` |
+| OpenAI | https://api.openai.com/v1 | `gpt-4o-mini` |
+| Gemini | https://generativelanguage.googleapis.com/v1beta/openai | `gemini-2.5-flash` |
+| Ollama (development server only) | http://localhost:11434/v1 | `gemma4:26b-a4b` |
 
-The cloud IDs qualify the brief's `gpt-oss-120b` and `qwen3.8-27b` with their provider namespaces. Allow an explicit compatible model override. The Ollama host is relative to the application server. A hosted deployment needs a reachable endpoint for local inference.
+The [browser key](../src/lib/byok.ts) is stored in plain browser storage under a user ID or the anonymous scope. Anyone using the same browser profile can inspect that storage. Clear anonymous keys manually on shared machines. Sign-out clears the current account key. Test requests relay unsaved credentials through Parity to the selected provider with a short synthetic prompt. Verified chat sends the question and relevant verified evidence. PDF mapping transmits selected text only. Never log the request headers. Test requests time out after 15 seconds and inference after 45 seconds.
 
-Keep the provider choice explicit. Set the four variables in a private `.env.local` using [the example](../.env.example) or omit the URL and model to use the selected provider's defaults. Ollama requires a model installed on the server and a loopback endpoint ending in `/v1`. Cloud providers require the corresponding URL above and a server API key. A stale provider URL fails closed. Cloud mapping sends selected document text to the configured service. Cloud chat sends only the question and the necessary verified evidence. There is no automatic provider switch on timeout or failure. Verified dashboards, simulations and exports work when AI is unavailable.
-
-The Co-Pilot uses `streamText` to select relevant claim IDs from an engine-backed snapshot. The server validates the complete selection before streaming rendered claims and citations to `useChat`. Model tokens, previous chat messages and unconfirmed documents are excluded from the evidence chain. The PDF mapper uses `generateObject` with strict Zod validation and source matching.
+The PDF mapper uses `generateObject` with strict Zod validation and source matching.
 
 ## Uploads and downloads
 
