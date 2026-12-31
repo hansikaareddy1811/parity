@@ -1,29 +1,43 @@
-<p align="center">
-  <img src="src/app/icon.svg" width="58" height="58" alt="">
-</p>
+<div align="center">
 
-<h1 align="center">Parity</h1>
+<img src="src/app/icon.svg" width="64" height="64" alt="">
 
-<p align="center">
-  <strong>Can the business make it through the next 13 weeks?</strong><br>
-  Forecast cash, weigh project exits and test new loan terms before taking a plan to the board.
-</p>
+# Parity
 
-<p align="center">
-  <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
-  <a href="#try-a-turnaround">Try a turnaround</a> &nbsp;·&nbsp;
-  <a href="#use-your-own-data">Use your own data</a> &nbsp;·&nbsp;
-  <a href="#under-the-hood">Under the hood</a>
-</p>
+### Can this business pay its bills for the next 13 weeks?
+
+Parity helps a company in financial trouble see when its cash runs out,<br>
+test ways to fix it, and take a clear plan to the board.
+
+[**Try the demo**](#try-the-demo) &nbsp;·&nbsp; [**See a rescue**](#watch-a-rescue) &nbsp;·&nbsp; [**Use your own numbers**](#use-your-own-numbers) &nbsp;·&nbsp; [**For developers**](#for-developers)
+
+</div>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/radar-dark.png">
-  <img src="docs/images/radar-light.png" width="100%" alt="Parity’s Diagnostic Radar for Sample EV &amp; Solar Co. shows a cash shortfall in week 9, the six faders of the Precision Datum Rail and a list of actions.">
+  <img src="docs/images/radar-light.png" width="100%" alt="The Radar page for a sample company. Six sliders show its financial health, and three of them sit far below the healthy line.">
 </picture>
 
-## Quick start
+## What it does
 
-You’ll need **Node.js 24** and **npm**. The demo runs without an account, database or AI key.
+Add a company’s financial statements, and Parity walks through six steps.
+
+| | Step | The question it answers |
+| :---: | :--- | :--- |
+| **00** | **Data** | Are these numbers right? You check every figure before it is used. |
+| **01** | **Radar** | How healthy is the company, and what is going wrong? |
+| **02** | **Survival** | Which week does the cash run out, and what would delay it? |
+| **03** | **Capital** | Which projects are worth keeping, selling or starting? |
+| **04** | **Debt Lab** | What if the lenders agreed to easier terms? |
+| **05** | **Dossier** | How do we show the board? Download it as a PDF or Excel file. |
+
+All the steps share **one pot of cash**. If a plan spends the same money twice, Parity warns you and shows how much is missing.
+
+You can also ask **Co-Pilot** questions such as *“Why is my debt increasing?”* It answers from the company’s own figures and shows where each one came from.
+
+## Try the demo
+
+You need [Node.js 24](https://nodejs.org). The demo needs no account, database or AI key.
 
 ```sh
 git clone https://github.com/hansikaareddy1811/parity.git
@@ -32,70 +46,117 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000), choose a demo company and select **Launch Sandbox**. Use **?** beside the theme switch to open the guide.
+Open [localhost:3000](http://localhost:3000), pick a company and select **Launch Sandbox**. Nothing you change can break it, and **Reset** takes you back to the start.
 
-## Try a turnaround
+## Watch a rescue
 
-Start with **Sample EV & Solar Co. · FY25**. The company has ₹18.50 crore in cash. By week 9, it can’t cover its payments.
+Meet **Sample EV & Solar Co.**, a made-up company with ₹18.50 crore in the bank. By week 9 it can no longer pay its bills.
 
-In **Radar**, the bronze line marks the healthy threshold for each pillar. Select the **Liquidity** fader or its card to see how current assets compare with bills due within a year. Press **Esc** to close the details.
+Select **Simulate Turnaround** in the sidebar, and Parity tries three fixes together:
 
-1. Open **Survival** and find the week the cash curve crosses zero.
-2. Select **Simulate Turnaround** in the sidebar. Compare the two curves.
-3. Open **Capital** to see which projects the plan exits. In **Debt Lab**, switch **Apply freed cash** off and back on to see what those exits contribute.
-4. In **Capital**, select **Add sample proposals** to see which new investments fit the budget, cash reserve and risk limit.
-5. In **Debt Lab**, open a lender to test a moratorium, a prepayment or a balloon. The comparison shows the monthly relief beside the lifetime cost.
-6. Select **View Board Dossier** to download the plan as a PDF or explore the figures in Excel.
+1. **Collect sooner.** Customers pay 25 days earlier, which brings in ₹100 crore.
+2. **Sell what isn’t working.** Two weak projects are sold for ₹109.50 crore, and the money pays down loans.
+3. **Ease the loans.** Lenders cut interest by 6 percentage points and allow five more years to repay.
 
-| Sample EV · FY25 | Starting forecast | Simulated plan |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/cash-dark.png">
+  <img src="docs/images/cash-light.png" width="100%" alt="Cash over 13 weeks. The dashed line falls below zero in week 9. The solid line, with customers paying sooner, stays well above zero.">
+</picture>
+
+<p align="center"><sub>The dashed line is today’s path. The solid line shows the first fix on its own.</sub></p>
+
+With all three fixes in place:
+
+| | Today | After the plan |
 | :--- | ---: | ---: |
-| First cash shortfall | Week 9 | None in 13 weeks |
-| Cash at the end of week 13 | −₹13.80 Cr | ₹86.20 Cr |
-| Monthly loan payments | ₹28.60 Cr | ₹12.72 Cr |
-| Loan covenants breached | 3 | 0 |
+| Cash runs out | Week 9 | Not within 13 weeks |
+| Cash left after 13 weeks | −₹13.80 crore | **₹133.84 crore** |
+| Loan payments each month | ₹28.60 crore | **₹12.72 crore** |
+| Broken loan conditions | 3 | **0** |
+| Health grade | F | **D** |
 
-The plan frees up **₹100 crore** in working capital. A separate **₹109.50 crore** from project exits goes toward paying down debt. The company can now cover 13 weeks of payments and meet its loan conditions, but its **D** grade still signals risk.
+The company survives, but a **D** is still a warning. The plan also depends on lenders agreeing to generous terms. Change any of it and watch the result move.
 
-> All three demo companies are fictional. Try **Kova Consumer Goods** or **Verve Precision Mfg** next. Your browser remembers each company and financial year separately. **Reset** clears just the selected case.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/debt-dark.png">
+        <img src="docs/images/debt-light.png" alt="Debt Lab with sliders for the interest cut and extra repayment time, and the new monthly payment above them.">
+      </picture>
+      <p><strong>Debt Lab</strong><br>Move a slider to see the new monthly payment.</p>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.png">
+        <img src="docs/images/report-light.png" alt="The board report opening on its executive summary, with buttons to download a PDF or an Excel file.">
+      </picture>
+      <p><strong>Dossier</strong><br>The whole plan, ready for the board.</p>
+    </td>
+  </tr>
+</table>
 
-## Use your own data
+<sub>₹1 crore is ₹10 million. All three demo companies are fictional.</sub>
 
-Once private workspaces are configured, sign up and open **Data Hub** to create a company. Import statements from PDF and loan or project ledgers from Excel or CSV. Review the figures, correct any errors and confirm them before they enter the financial profile. Loan covenants can come from the ledger template or be typed in Data Hub or Debt Lab.
+## Use your own numbers
+
+1. **Set up private accounts** using the steps below, then sign up and create your company in **Data**.
+2. **Add your files.** Use PDFs for financial statements, and Excel or CSV for loans and projects. You can also type figures in.
+3. **Check and confirm.** Nothing counts until you approve it. If something is missing, Parity says what it needs and still shows what it can.
 
 <details>
-<summary><strong>Set up private workspaces</strong></summary>
+<summary><strong>Set up private accounts</strong></summary>
 
-Copy [`.env.example`](.env.example) to `.env.local` and set `BETTER_AUTH_URL` to your app’s address. Run this command once and use its output for `BETTER_AUTH_SECRET`.
+<br>
+
+Copy [`.env.example`](.env.example) to a new file named `.env.local`, and set `BETTER_AUTH_URL` to your app’s address, such as `http://localhost:3000`. Then run this once and paste the result in as `BETTER_AUTH_SECRET`:
 
 ```sh
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-- **Local development** — Leave `DATABASE_URL` empty. Parity keeps company records and local sign-ins under `.data/`.
-- **Neon PostgreSQL** — Set `DATABASE_URL` and run `npm run db:push` to create the tables. See the [deployment guide](docs/architecture.md#vercel-configuration) for hosted accounts.
-- **Document extraction** — Open **AI Key (BYOK)** to test and save a personal key or configure a [server provider](docs/architecture.md#provider-configuration). PDF mapping sends selected text to that provider. Scanned pages are sent as images only after you choose to read them, and need a vision model such as Gemini or OpenAI. Clear your key on a shared device. Excel and CSV templates work without a model.
+**Where your data is kept**
 
-Restart the app after changing the settings. Keep `.env.local` and `.data/` private.
+- **On your computer:** leave `DATABASE_URL` empty. Everything is saved in a folder called `.data`.
+- **Online:** set `DATABASE_URL` to a [Neon](https://neon.tech) database and run `npm run db:push` once to create its tables. The [hosting guide](docs/architecture.md#vercel-configuration) covers the rest.
+
+Restart the app after changing these settings. Keep `.env.local` and `.data` private.
 
 </details>
 
-## Under the hood
+<details>
+<summary><strong>Read PDFs with AI</strong></summary>
 
-Parity uses **Next.js** and **TypeScript**. The [financial engine](src/engine) uses decimal arithmetic for forecasts, project valuations and debt calculations. Co-Pilot cites the figures behind its answers. Press <kbd>⌘</kbd> + <kbd>K</kbd> or <kbd>Ctrl</kbd> + <kbd>K</kbd> to ask a question.
+<br>
+
+Reading figures from a PDF needs a key from an AI provider. Add yours in the app, or [set one up for everyone](docs/architecture.md#provider-configuration). Excel and CSV files work without one.
+
+- **What is sent:** text from your PDF goes to the provider you choose. Scanned pages are sent as pictures, and only after you agree.
+- **Where your key is kept:** in your browser, never in the database. Clear it if you share the device.
+- **What AI doesn’t do:** the maths. Ordinary code does every calculation, so the same numbers always give the same answer.
+
+</details>
+
+## For developers
+
+Built with Next.js, TypeScript and PostgreSQL. The calculations live in [`src/engine`](src/engine), and tests cover every line of them.
 
 <details>
 <summary><strong>Run the checks</strong></summary>
 
-```sh
-npm test              # Unit tests
-npm run test:coverage # Financial engine coverage
-npm run test:benchmark # Messy documents and turnaround plans, end to end
-npm run typecheck     # TypeScript
-npm run build         # Production build
-```
+<br>
 
-For the browser walkthrough, install Chrome, run `npm run start` on port 3000 after building, then run `npm run test:sandbox` in a second terminal.
+| Command | What it checks |
+| :--- | :--- |
+| `npm test` | Individual parts of the app |
+| `npm run test:coverage` | That tests cover all the calculations |
+| `npm run test:regression` | That old bugs stay fixed |
+| `npm run test:benchmark` | Messy real-world documents, from upload to report |
+| `npm run typecheck` | Types |
+| `npm run build` | The production build |
+
+To test in a real browser, install Chrome and run `npm run build`, then `npm run start`. In a second terminal, run `npm run test:sandbox`.
 
 </details>
 
-[Architecture](docs/architecture.md) · [Data model](docs/schema.md) · [Design system](docs/design-system.md) · [Regression report](docs/regression.md)
+**Read more:** [How it works](docs/architecture.md) · [Data model](docs/schema.md) · [Design](docs/design-system.md) · [Test report](docs/regression.md) · [Progress](progress.md)
