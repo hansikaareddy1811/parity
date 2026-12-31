@@ -49,7 +49,8 @@ async function open(context, route = "radar") {
   const page = await context.newPage();
   assert.equal((await page.goto("/" + route)).status(), 200);
   await page.locator("main h1").waitFor();
-  if (route === "radar" || route === "debt") await page.locator("[data-fallback]").waitFor();
+  if (route === "radar") await page.locator('[data-instrument="health"][data-sweeping="false"]').waitFor();
+  if (route === "debt") await page.locator('[data-fallback="debt"]').waitFor();
   return page;
 }
 

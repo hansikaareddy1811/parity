@@ -68,8 +68,10 @@ async function run({ context, repo, ai, alpha, beta, errors }) {
     }
   }
 
-  await test("Root redirect, alerts, links, all 16 ratios and keyboard formula", async page => {
-    await go(page, "/");
+  await test("Welcome shortcut, alerts, links, all 16 ratios and keyboard formula", async page => {
+    await page.goto("/");
+    await page.getByRole("link", {name:"Skip to Radar"}).click();
+    await page.waitForURL("**/radar");
     assert.equal(new URL(page.url()).pathname, "/radar");
     assert.equal(await page.getByRole("article").count(), 10);
     assert.equal(await page.locator("tbody tr").count(), 16);
@@ -275,9 +277,9 @@ async function run({ context, repo, ai, alpha, beta, errors }) {
 
   await test("Rejected AI requests never reach the configured provider", async () => {
     const count = ai.calls.length;
-    const question = { companyId: id, provider: "ollama", question: "Total debt?" };
+    const question = { companyId: id, provider: "groq", question: "Total debt?" };
     for (const [override, status] of [[{ question: " " }, 400], [{ question: "x".repeat(1201) }, 400],
-      [{ companyId: secondId }, 409], [{ provider: "groq" }, 503], [{ provider: "unknown" }, 400]]) {
+      [{ companyId: secondId }, 409], [{ provider: "openrouter" }, 503], [{ provider: "unknown" }, 400]]) {
       const r = await api.post("/api/copilot", { data: { ...question, ...override } });
       assert.equal(r.status(), status);
     }
@@ -537,6 +539,29 @@ async function run({ context, repo, ai, alpha, beta, errors }) {
     const stale = Object.entries({ preview, pdf: text, xlsx: sheet })
       .filter(([, content]) => content.includes("2025-04-01")).map(([label]) => label);
     assert.deepEqual(stale, [], "FY26 reports include weeks starting 2025-04-01");
+  });
+
+  await test("A private key stays scoped and clears on sign-out", async page => {
+    await go(page, "/data");
+    await button(page, "Add your own API key (BYOK)").click();
+    await page.getByLabel("Model", { exact: true }).fill("helios-test");
+    await page.getByLabel("API key", { exact: true }).fill("fixture-only");
+    await button(page, "Save").click();
+    await button(page, "BYOK · Groq").waitFor();
+    const list = () => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("parity:byok:")));
+    assert.equal((await list()).length, 1);
+    assert.ok(!(await list()).includes("parity:byok:anon"));
+    await page.keyboard.press("Control+k");
+    const outgoing = page.waitForRequest(r => r.url().endsWith("/api/copilot") && r.method() === "POST");
+    await button(page, /distress grade/i).click();
+    const request = await outgoing;
+    assert.ok(request.headers()["x-ai-api-key"] === "fixture-only");
+    assert.ok(!request.postData().includes("fixture-only"));
+    await page.getByRole("log").getByText(/Distress grade/).last().waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(".rail").getByRole("button", {name:"Sign out"}).click();
+    await page.waitForURL("**/radar");
+    assert.deepEqual(await list(), []);
   });
 
   await test("No page exceptions or unexpected console errors", async () => assert.deepEqual(errors, []));

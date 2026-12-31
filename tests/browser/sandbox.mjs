@@ -154,11 +154,37 @@ async function dossier(page, preset) {
 
 async function exercise(page, other, preset) {
   await checkStatus(page, preset, false);
-  const crisis = await instrument(page, "health", false);
+  const panel = page.locator('[data-instrument="health"]');
+  const faders = panel.locator("[data-pillar]");
+  const cards = panel.locator("article button");
+  const positions = () => faders.evaluateAll(nodes => nodes.map(n => Number(n.dataset.position)));
+  await panel.waitFor();
+  assert.equal(await panel.locator("canvas").count(), 0);
+  assert.equal(await faders.count(), 6);
+  const crisis = await positions();
+  const details = panel.getByRole("region", {name: "Pillar telemetry"});
+  for (let i = 0; i < 6; i++) {
+    const fader = faders.nth(i);
+    const card = cards.nth(i);
+    await fader.press(i % 2 ? "Space" : "Enter");
+    await details.getByRole("link", {name: /Open 0[234]/}).waitFor();
+    assert.equal(await card.getAttribute("aria-pressed"), "true");
+    assert.equal(await page.getByLabel("Filter ratios").inputValue(), await fader.getAttribute("data-pillar"));
+    await card.click();
+    assert.equal(await fader.getAttribute("aria-pressed"), "false");
+  }
+  await cards.last().click();
+  await details.getByText("Annual debt service").waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.getByLabel("Filter ratios").inputValue(), "all");
+  await panel.evaluate(el => new MutationObserver(() => {
+    if (el.dataset.sweeping === "true") el.dataset.observedSweep = "yes";
+  }).observe(el, {attributes:true, attributeFilter:["data-sweeping"]}));
   await button(rail(page), "Simulate Turnaround").click();
   await checkStatus(page, preset, true);
   await button(rail(page), "Turnaround Active").waitFor();
-  assert.ok(!crisis.equals(await instrument(page, "health", true)), "Radar blocks did not move");
+  await page.locator('[data-observed-sweep="yes"][data-sweeping="false"]').waitFor();
+  assert.notDeepEqual(await positions(), crisis, "Faders did not respond to the rescue");
 
   await page.getByRole("link", { name: /Cure Covenants/i }).click();
   await page.waitForURL("**/debt");
@@ -185,7 +211,7 @@ async function exercise(page, other, preset) {
   await ask(page, preset);
   await dossier(page, preset);
   if (preset === cases[0]) assert.ok((await page.getByLabel("Debt scenario").textContent()).includes("Local rescue"));
-  console.log("PASS", preset.id, "telemetry, 3D, mission, persistence, Co-Pilot and both exports");
+  console.log("PASS", preset.id, "datum rail, debt balance, mission, persistence, Co-Pilot and both exports");
   await rail(page).locator('a[href="/radar"]').click();
   await page.waitForURL("**/radar");
 }

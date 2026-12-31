@@ -119,6 +119,8 @@ try {
   const health = await (await a.request.get("/api/health")).json();
   assert.equal(health.db, "connected");
   await a.goto("/");
+  await button(a, "Launch Sandbox").click();
+  await a.waitForURL("**/radar");
   await button(a, "Active company").click();
   await a.getByRole("menuitem", { name: /Upload Your Own Company/i }).click();
   await a.getByText("Sign in to upload your own company").waitFor();

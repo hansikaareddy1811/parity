@@ -90,10 +90,21 @@ export async function withWorkspace(run) {
     web = createServer((req, res) => app.getRequestHandler()(req, res));
     const url = await listen(web);
     process.env.BETTER_AUTH_URL = url;
-    process.env.AI_PROVIDER = "ollama";
-    process.env.AI_BASE_URL = await listen(mock) + "/v1";
+    // Production disallows Ollama. Route the SDK's test requests to the loopback fixture.
+    const mockURL = await listen(mock);
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (url, init) => {
+      const target = new URL(url instanceof Request ? url.url : url);
+      if (target.origin === "https://api.groq.com") {
+        return originalFetch(mockURL + target.pathname.replace(/^\/openai/, ""), init);
+      }
+      if (target.hostname !== localhost && target.hostname !== "localhost") throw new Error("Unexpected remote request");
+      return originalFetch(url, init);
+    };
+    process.env.AI_PROVIDER = "groq";
+    process.env.AI_BASE_URL = "";
     process.env.AI_MODEL = model;
-    process.env.AI_API_KEY = "";
+    process.env.AI_API_KEY = "fixture-only";
     const { default: next } = await import("next");
     app = next({ dev: false, dir: root, hostname: localhost });
     await app.prepare();
@@ -135,7 +146,7 @@ export async function withWorkspace(run) {
     assert.equal(await first.getByLabel("Active company").inputValue(), alpha.companies[0].id,
       "Test database was not mounted. Aborting before any writes.");
     const health = await (await context.request.get("/api/copilot")).json();
-    assert.equal(health.provider, "ollama");
+    assert.equal(health.provider, "groq");
     assert.ok(health.ok, health.message);
     await first.close();
     await run({ context, repo, ai, alpha, beta, errors });
