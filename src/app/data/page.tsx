@@ -9,7 +9,8 @@ export const metadata = { title: "Data Hub" };
 export default async function DataPage() {
   const selected = await activeCompanyKey();
   const repository = await privateRepository(selected);
-  const provider = getAIStatus().provider;
+  const status = getAIStatus();
+  const provider = status.ok ? status.provider : "local";
   if (!repository) return <SandboxDataHub provider={provider} signedIn={Boolean(await getViewer())} />;
   const intake = await repository.getIntake(selected);
   if (!intake) return <CompanySetup expanded />;

@@ -1,0 +1,21 @@
+.guide {
+  position: fixed; inset: 0 0 0 auto; z-index: 61; width: min(440px,100%);
+  border-left: 1px solid var(--bronze); background: var(--paper); overflow: auto;
+  padding: 0 24px 24px; font-size: 13px; animation: slide .24s ease-out;
+}
+@keyframes slide { from { transform: translateX(100%); } }
+.guide h3 { margin: 22px 0 9px; font-size: 25px; }
+.guide dl div, .action { display: flex; align-items: center; padding: 10px 0; border-block-end: 1px solid var(--line); }
+.guide dt { flex: 0 0 97px; font: 11px var(--font-figures); }
+.action { width: 100%; justify-content: space-between; }
+.action:hover { background: var(--wash); }
+.key { display: flex; margin-top: 16px; text-align: center; }
+.key div { flex: 1; color: var(--muted); font-size: 11px; }
+.key b { display: block; color: var(--ink); font: 12px var(--font-figures); }
+.key span { display: grid; position: relative; height: 58px; margin-bottom: 9px; justify-items: center; }
+.key span::before { content: ""; width: 100%; position: absolute; top: 50%; border-top: 1px solid var(--bronze); }
+.key span::after { content: ""; width: 3px; background: var(--ink); }
+.key div { position: relative; }
+.key div::after { content: ""; position: absolute; left: 50%; top: 8px; transform: translateX(-50%); width: 23px; height: 11px; background: var(--good); border: 3px solid var(--bronze); }
+.key div:nth-child(2)::after { top: 31px; background: var(--watch); }
+.key div:nth-child(3)::after { top: 45px; background: var(--bad); }

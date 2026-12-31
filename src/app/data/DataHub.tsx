@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { ByokModal, useByok } from "@/components/pilot/ByokModal";
+import { getByokHeaders } from "@/lib/byok";
+import { useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
 import { useRouter } from "next/navigation";
 import { ArrowDownToLine, Check, FileSpreadsheet, FileText, RefreshCw, Save, Upload, X } from "lucide-react";
@@ -76,29 +78,6 @@ function Profile({ intake }: { intake: Intake }) {
   );
 }
 
-function Connection({ provider }: { provider: string }) {
-  const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
-  const [attempt, refresh] = useState(0);
-  useEffect(() => {
-    let active = true;
-    fetch("/api/copilot", { cache: "no-store" }).then(r => r.json()).then(data => {
-      if (active) setStatus(data.provider === provider ? data : { ok: false, message: "Provider changed. Reload Data Hub." });
-    }).catch(() => {
-      if (active) setStatus({ ok: false, message: "Could not check AI. Ledger imports are still available." });
-    });
-    return () => { active = false; };
-  }, [provider, attempt]);
-  return (
-    <div className={styles.health} role="status">
-      <span className={"dot " + (status?.ok ? "good" : "watch")} />
-      <span>{status?.message ?? "Checking AI connection…"}</span>
-      {status && !status.ok && <button type="button" onClick={() => { setStatus(null); refresh(n => n + 1); }}>
-        <RefreshCw size={12} /> Recheck
-      </button>}
-    </div>
-  );
-}
-
 // Validate the preview payload before putting external values into a table.
 const previewRecords = z.array(z.object({
   kind: z.enum(Object.keys(kinds) as DraftRecord["kind"][]),
@@ -108,10 +87,12 @@ const previewRecords = z.array(z.object({
   })),
 })).min(1);
 
-function Importer({ companyId, provider, open, preview, previewReady }: {
+function Importer({ companyId, provider: serverProvider, open, preview, previewReady }: {
   previewReady?: boolean;
   companyId?: string; provider: string; open?: (id: string) => void; preview?: (rows: DraftRecord[]) => void;
 }) {
+  const {userId, provider: personal} = useByok();
+  const provider = personal ?? serverProvider;
   const picker = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
@@ -141,7 +122,9 @@ function Importer({ companyId, provider, open, preview, previewReady }: {
       form.set("provider", provider);
       if (companyId) form.set("companyId", companyId);
       const r = await fetch("/api/upload", {
-        method: "POST", body: form, headers: preview ? { "X-Parity-Preview": "1" } : undefined,
+        method: "POST", body: form, redirect: "error", headers: {
+          ...(pdf ? getByokHeaders(userId) : {}), ...(preview ? { "X-Parity-Preview": "1" } : {}),
+        },
       });
       const data = await r.json();
       if (preview && r.ok) {
@@ -176,7 +159,7 @@ function Importer({ companyId, provider, open, preview, previewReady }: {
             <FileText size={25} strokeWidth={1.4} />
             <div className={styles.filename}>
               <strong>{file.name}</strong>
-              <p>{pdf ? "Extract text locally, then map with " + provider + "." : "Parse ledger locally without AI."}</p>
+              <p>{pdf ? provider === "local" ? "Add an AI key to map PDF text." : "Extract text locally, then map with " + provider + "." : "Parse ledger locally without AI."}</p>
             </div>
             <button className="btn primary" disabled={busy} onClick={upload}>
               {busy ? pdf ? "Parsing & mapping…" : "Parsing ledger…" : preview ? "Preview document" : "Import for review"}
@@ -198,11 +181,9 @@ function Importer({ companyId, provider, open, preview, previewReady }: {
         </div>
       </div>
       <div className={styles.mapping}>
-        <p>{preview ? "The server parses this file without saving it." : "Ledgers stay local."} {provider === "ollama" ? "Ollama maps PDF text locally."
+        <p>{preview ? "The server parses this file without saving it." : "Ledgers stay local."} {provider === "local" ? "PDF mapping needs an AI key." : provider === "ollama" ? "Ollama maps PDF text locally."
           : "Selected PDF text will be sent to " + provider + " for cloud mapping."}</p>
-        {preview ? <div className={styles.health} role="status">
-          <span className="dot good" />Sandbox Co-Pilot active · Connect local Ollama or Groq via env for custom PDFs
-        </div> : <Connection provider={provider} />}
+        <ByokModal placement="data" />
       </div>
       {(error || notice) && <div className={styles.message} role="status">
         <span className={"dot " + (error ? "bad" : "good")} />{error || notice}
@@ -211,15 +192,17 @@ function Importer({ companyId, provider, open, preview, previewReady }: {
   );
 }
 
-function Failed({ doc, companyId, provider }: { doc: ReviewDocument; companyId: string; provider: string }) {
+function Failed({ doc, companyId, provider: serverProvider }: { doc: ReviewDocument; companyId: string; provider: string }) {
   const router = useRouter();
+  const {userId,provider: personal}=useByok();
+  const provider = personal ?? serverProvider;
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   async function retry() {
     setBusy(true);
     try {
       const response = await fetch("/api/upload", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", redirect: "error", headers: { "Content-Type": "application/json", ...getByokHeaders(userId) },
         body: JSON.stringify({ provider, companyId, documentId: doc.id, revision: doc.revision }),
       });
       const result = await response.json();
@@ -262,7 +245,7 @@ function PreviewHub({ company, provider, signedIn }: { company: Intake["company"
         </div>
       </div>
     </Block>
-    {!signedIn && <div className={styles.health} role="status"><span className="dot good" />Sandbox Co-Pilot active · Sign in for private documents</div>}
+    {!signedIn && <div className={styles.health} role="status"><span className="dot good" />Sandbox Co-Pilot active · Sign in for private documents <ByokModal placement="data" /></div>}
     {signedIn && <><Importer provider={provider} preview={preview} previewReady={records.length > 0} />
     <Block letter="C" title="Document preview" actions={records.length > 0 &&
       <button className="btn" onClick={() => preview([])}>Clear preview</button>}>

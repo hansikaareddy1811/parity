@@ -32,7 +32,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="en" className={`${editorial.variable} ${figures.variable}`} data-theme={dark ? "dark" : "light"}>
       <body>
         <IntroReveal />
-        <PanelFrame key={companyId} dark={dark} nav={nav} companyId={companyId}
+        <PanelFrame userId={account?.viewer.id} key={companyId} dark={dark} nav={nav} companyId={companyId}
           revision={data?.lastConfirmation} companies={account?.companies ?? []} dayZero={dayZero}
           grade={data?.scorecard.distressGrade} debt={data?.statement.totalDebt ?? null}>
           {children}

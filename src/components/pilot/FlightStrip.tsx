@@ -1,5 +1,6 @@
 "use client";
 
+import { GuideDrawer } from "./GuideDrawer";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -98,6 +99,7 @@ export function FlightStrip(props: Props) {
         </div>
       </div>
       <div className="flight-tools">
+        <GuideDrawer />
         <button className="icon-button" onClick={toggleTheme} aria-label={isDark ? "Light mode" : "Dark mode"}>
           {isDark ? <Sun size={18} /> : <Moon size={17} />}
         </button>

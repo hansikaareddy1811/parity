@@ -1,0 +1,30 @@
+.trigger {
+  display: inline-flex; align-items: center; gap: 7px; padding: 7px 11px;
+  border: 1px solid var(--bronze); border-radius: 2px;
+  font: 500 11px/1.4 var(--font-figures); white-space: nowrap;
+}
+.trigger:hover { background: var(--wash); }
+.trigger[data-place="guide"] { justify-content: flex-start; width: 100%; padding: 12px; }
+.trigger[data-place="chat"] { padding: 6px; font-size: 10px; }
+.trigger[data-place="data"] { white-space: normal; }
+.shade { z-index: 80; }
+.modal {
+  position: fixed; z-index: 81; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(440px, calc(100% - 24px)); max-height: 92dvh; overflow-y: auto;
+  padding: 0 23px 24px; background: var(--paper); border: 1px solid var(--bronze);
+}
+.modal > p { font-size: 13px; color: var(--muted); padding: 16px 0; }
+.modal form, .modal label { display: grid; gap: 15px; min-width: 0; }
+.modal label { gap: 6px; font-size: 13px; font-weight: 500; }
+.modal input, .modal select { min-width: 0; width: 100%; height: 40px; background: var(--ceramic); border: 1px solid var(--bronze); padding: 0 10px; font: 13px var(--font-figures); }
+.modal form p { overflow-wrap: anywhere; }
+.secret { position: relative; }
+.secret input { padding-right: 42px; }
+.secret button { position: absolute; right: 3px; bottom: 3px; }
+.controls { border-top: 1px solid var(--line); padding-top: 18px; display:flex; gap: 8px; flex-wrap:wrap; }
+.controls button:last-child { margin-left:auto; }
+@media(max-width: 430px) {
+  .modal { padding-inline: 14px; }
+  .controls button { padding: 0 8px; font-size:12px; }
+  .trigger[data-place="chat"] { white-space: normal; }
+}

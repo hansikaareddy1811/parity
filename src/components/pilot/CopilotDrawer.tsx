@@ -8,6 +8,7 @@ import { useCopilot } from "@/ai/copilot-chat";
 import { sandboxCopilot, sandboxPrompts } from "@/ai/sandbox-copilot";
 import { useSandbox } from "@/sandbox/SandboxProvider";
 import type { ComputedSandboxState } from "@/sandbox/types";
+import { ByokModal } from "./ByokModal";
 import styles from "./CopilotDrawer.module.css";
 
 const prompts = [
@@ -42,7 +43,7 @@ export function CopilotDrawer({ children, companyId, revision }: { children: Rea
   const returnFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !e.repeat) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !e.repeat && !document.querySelector('[role="dialog"]:not(.copilot)')) {
         e.preventDefault();
         if (!open && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
           returnFocus.current = document.activeElement;
@@ -137,12 +138,13 @@ function Panel({ open, restoreFocus, companyId, demoName, chat }: PanelProps & {
         <div className="drawer-header">
           <Sparkles size={20} />
           <Dialog.Title>Co-Pilot</Dialog.Title>
+          <ByokModal placement="chat" />
           <Dialog.Close className="icon-button" aria-label="Close Co-Pilot"><X size={20} /></Dialog.Close>
         </div>
         <Dialog.Description>
           {demo ? <><span className="dot good" /> Sandbox · Browser local</> :
             connection ? <><span className={"dot " + (connection.ok ? "good" : "watch")} /> {connection.provider === "ollama"
-            ? "Ollama · Local" : connection.provider === "groq" || connection.provider === "openrouter"
+            ? "Ollama · Local" : connection.provider === "local" ? "Verified records · Local" : connection.provider
               ? connection.provider + " · Cloud" : "Connection unavailable"}</> : "Checking connection…"}
         </Dialog.Description>
         <div className={styles.thread} ref={thread}>

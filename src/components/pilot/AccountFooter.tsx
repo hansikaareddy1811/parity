@@ -1,12 +1,16 @@
 "use client";
 
+import { clearByok } from "@/lib/byok";
+import { useByok } from "./ByokModal";
 import Link from "next/link";
 import { LogIn, LogOut } from "lucide-react";
 import { useState } from "react";
 
 export function AccountFooter({ email, onNavigate }: { email?: string; onNavigate?: () => void }) {
+  const { userId } = useByok();
   const [state, setState] = useState<"idle" | "pending" | "failed">("idle");
   async function leave() {
+    if (userId) clearByok(userId);
     setState("pending");
     try {
       const { authClient } = await import("@/lib/auth-client");
