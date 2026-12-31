@@ -10,6 +10,7 @@ import { prepareWorkspace, type Workspace } from "@/lib/workspace";
 import { createDossier, type Dossier } from "./dossier";
 import { renderWorkbook } from "./excel";
 import { renderPdf } from "./pdf";
+import { savedPlan, savedTurnaround } from "@/lib/planning";
 
 const stream = vi.hoisted(() => vi.fn());
 vi.mock("ai", () => ({ streamText: stream }));
@@ -25,7 +26,7 @@ function fixture(change?: (db: DatabaseRows) => void): Workspace {
   });
   if (!profile) throw new Error("Invalid synthetic workspace");
   return {
-    ...profile, financialStatements, companies: db.companies, scenarios: [],
+    ...profile, financialStatements, companies: db.companies, scenarios: [], capitalPlan: savedPlan([]), turnaround: savedTurnaround([], { schedule: null, workingCapital: false }), documents: [],
     sources: {}, lastConfirmation: undefined,
   };
 }
@@ -282,7 +283,7 @@ describe("Dossier grounding and export fidelity", () => {
     expect(text).toContain(data.company.name);
   }, 20000);
 
-  it("paginates both project tables with no duplicated or missing rows and a revision on each page", async () => {
+  it("paginates every project table with no duplicated or missing rows and a revision on each page", async () => {
     const data = fixture((db) => {
       db.projects = Array.from({ length: 43 }, (_, i) => ({
         ...db.projects[0]!, id: randomUUID(), name: "Asset" + String(i).padStart(3, "0"),
@@ -291,9 +292,11 @@ describe("Dossier grounding and export fidelity", () => {
     const report = createDossier(data)!;
     const pdf = await renderPdf(report);
     const { text, totalPages } = await extractText(new Uint8Array(pdf), { mergePages: false });
-    expect(totalPages).toBeGreaterThan(4);
+    expect(totalPages).toBeGreaterThan(8);
     for (const page of text) expect(page).toContain(report.revision);
-    const rows = text.join("\n").match(/Asset\d{3}/g) ?? [];
-    expect(rows.sort()).toEqual(data.projects.flatMap((p) => [p.name, p.name]).sort());
+    // Decisions, returns and advice each list the whole ledger.
+    const ledger = text.filter(page => /VERIFIED PROFILE|SYNTHETIC DEMO/.test(page) && /\/\s+03\b/.test(page));
+    const rows = ledger.join("\n").match(/Asset\d{3}/g) ?? [];
+    expect(rows.sort()).toEqual(data.projects.flatMap((p) => [p.name, p.name, p.name]).sort());
   }, 30000);
 });

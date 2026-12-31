@@ -1,6 +1,7 @@
 import { getAIStatus } from "@/ai/client";
+import { isVisionModel } from "@/lib/byok";
 import { getViewer, privateRepository } from "@/lib/session";
-import { activeCompanyKey } from "@/lib/workspace";
+import { activeCompanyKey, getActiveCompanyData } from "@/lib/workspace";
 import { CompanySetup } from "./CompanySetup";
 import { DataHub, SandboxDataHub } from "./DataHub";
 
@@ -11,8 +12,9 @@ export default async function DataPage() {
   const repository = await privateRepository(selected);
   const status = getAIStatus();
   const provider = status.ok ? status.provider : "local";
-  if (!repository) return <SandboxDataHub provider={provider} signedIn={Boolean(await getViewer())} />;
-  const intake = await repository.getIntake(selected);
-  if (!intake) return <CompanySetup expanded />;
-  return <DataHub key={intake.company.id} intake={intake} provider={provider} />;
+  const ai = { provider, model: status.model, vision: status.ok && isVisionModel(provider, status.model) };
+  if (!repository) return <SandboxDataHub ai={ai} signedIn={Boolean(await getViewer())} />;
+  const [intake, workspace] = await Promise.all([repository.getIntake(selected), getActiveCompanyData(selected)]);
+  if (!intake || !workspace) return <CompanySetup expanded />;
+  return <DataHub key={intake.company.id} intake={intake} workspace={workspace} ai={ai} />;
 }

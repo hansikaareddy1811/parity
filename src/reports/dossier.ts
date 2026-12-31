@@ -13,7 +13,12 @@ export function stampDossier(report: Report, companyId: string, lastConfirmation
 
 export type Dossier = ReturnType<typeof stampDossier>;
 
-export function createDossier(data: Workspace, scenarioId = data.scenarios[0]?.id ?? "baseline") {
+/** Open on the scenario in the turnaround plan. Without one, use the latest saved scenario. */
+function defaultScenario({ scenarios, turnaround }: Workspace) {
+  return (scenarios.find(row => row.id === turnaround.plan.scenarioId) ?? scenarios[0])?.id ?? "baseline";
+}
+
+export function createDossier(data: Workspace, scenarioId = defaultScenario(data)) {
   const selected = data.scenarios.find((s) => s.id === scenarioId);
   if (scenarioId !== "baseline" && !selected) return null;
   const report = reportSections(data, scenarioId, selected?.name ?? "Verified baseline", selected?.assumptionsJson);

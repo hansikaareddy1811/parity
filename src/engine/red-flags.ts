@@ -1,5 +1,5 @@
 import type { ProjectEvaluation } from "./capital";
-import type { HealthScorecard, LoanDTO } from "./ratios";
+import type { LedgerLoanDTO, PartialScorecard } from "./partial";
 
 export interface RedFlag {
   id: string;
@@ -17,7 +17,7 @@ function multiple(value: number | null) {
 
 /** The indicator bands encode the triggers before DTO rounding. Preserve order within severity. */
 export function detectRedFlags(
-  scorecard: HealthScorecard, projects: readonly ProjectEvaluation[], loans: readonly LoanDTO[],
+  scorecard: PartialScorecard, projects: readonly ProjectEvaluation[], loans: readonly LedgerLoanDTO[],
 ): RedFlag[] {
   const { ratios: r, indicators } = scorecard;
   const flags: RedFlag[] = [];

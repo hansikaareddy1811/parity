@@ -95,6 +95,13 @@ function changes(before: DatabaseRows | null, after: DatabaseRows) {
 export function createNeonStore(owner: string, id: string): Store {
   return {
     async read() { return (await load(owner, id)).rows; },
+    async readOriginal({ documentId }) {
+      const owned = getNeonDb().select({ id: companies.id }).from(companies).where(and(own(owner), eq(companies.id, id)));
+      const [row] = await getNeonDb().select({ content: documentOriginals.content }).from(documentOriginals)
+        .innerJoin(uploadedDocuments, eq(uploadedDocuments.id, documentOriginals.documentId))
+        .where(and(eq(documentOriginals.documentId, documentId), inArray(uploadedDocuments.companyId, owned)));
+      return row ? new Uint8Array(Buffer.from(row.content, "base64")) : null;
+    },
     async update(change, original) {
       const db = getNeonDb();
       const { rows: before, revision } = await load(owner, id);
@@ -111,7 +118,7 @@ export function createNeonStore(owner: string, id: string): Store {
         if (!doc || original.company !== id) throw new ReviewError("Invalid document owner.");
         doc.fileUrl = "postgres://document/" + doc.id;
         writes.push(sql`insert into ${documentOriginals} (document_id, content_base64)
-          values (${doc.id}, ${Buffer.from(original.bytes).toString("base64")})`);
+          values (${doc.id}, ${Buffer.from(original.bytes).toString("base64")}) on conflict (document_id) do nothing`);
       }
       for (const doc of after.uploadedDocuments) {
         if (doc.extractionStatus === "verified" && doc.rawExtractedJson &&

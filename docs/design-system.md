@@ -59,8 +59,8 @@ The demo page header pairs a native financial year dropdown with a calendar icon
 | 00 DATA | Set up company, upload and verify | Distress checklist, template downloads, source locations, editable Review & Confirm table |
 | 01 RADAR | Diagnose six health indicators | Problem → Financial Evidence → Business Impact → Recommended Action. Link each action to 02, 03 or 04 |
 | 02 SURVIVAL | Locate Day Zero and test liquidity | Week 1–13 balances, stress assumptions, working capital unlocked |
-| 03 CAPITAL | Compare projects and set decisions | Invested capital, available budget, performance counts, separate verdict and selected decision |
-| 04 DEBT LAB | Test repayment and covenants | Maturities, lender terms, collateral, cash from 02 and 03, before/after monthly cash flow, DSCR and breaches |
+| 03 CAPITAL | Plan new spending, compare projects and set decisions | Constraint bar, recommended allocation, invested capital, performance counts, separate verdict and selected decision |
+| 04 DEBT LAB | Test repayment and covenants | Maturities, terms by lender, collateral, cash from 02 and 03, before/after monthly cash flow, DSCR and breaches, scenario comparison with lifetime cost |
 | 05 DOSSIER | Export a consistent scenario | Company, period, scenario, PDF and multi-tab Excel actions |
 
 On narrow screens, wrap the pinned strip into compact rows and collapse the rail into a numbered navigation menu. Stack KPIs and controls, allow horizontal scrolling inside wide ledgers and retain row identifiers. The drawer can take the full viewport. Keep actions reachable at keyboard focus and at high zoom.
@@ -79,18 +79,52 @@ A completed mission levels both models while the inlays, tile statuses, grade an
 
 [Precision Datum Rail](../src/components/radar/PrecisionDatumRail.tsx) renders six HTML buttons with inline SVG graduations and a common bronze datum at 50%. The active engine grade sets the band. Distance from the healthy threshold sets travel within it, bounded by 8% and 92%. Lower debt to equity is favorable. A solved rescue sweeps the faders upward before they settle at the measured values. Preserve grades throughout. Select a fader or its card to inspect inputs, thresholds and actions. Escape closes the inspector. Reduced motion skips the sweep.
 
+A pillar without its verified records shows **Data required**. Rest a muted steel cap on the datum with no lens or signal color, print an em dash and keep the grade blank. The inspector lists the missing records and links to their section in 00 DATA. [DataRequired](../src/components/pilot/DataRequired.tsx) uses the same wording for a locked module. An outdated cash schedule reads **Needs Renewal**. With no covenant terms, show **Covenants not assessed** in neutral ink. Never show a green zero.
+
 Only Debt Lab loads [the balance](../src/components/three). The ledger and controls remain usable while the viewport loads. `Instrument.tsx` reserves a 240px frame with a bronze edge, draws the HTML labels and loads `InstrumentCanvas.tsx` using `next/dynamic` with SSR disabled. Its server output is a hairline skeleton. `CanvasBoundary.tsx` checks reduced motion and WebGL2 support on the client. Render the CSS balance on reduced motion, unavailable WebGL, context loss or a render failure.
 
 Use procedural geometry and standard materials for the balance. Urushi is `#181716`, ceramic is `#FAF7F2` and bronze is `#B89B6A` with metalness 0.85 and roughness 0.28. Avoid model files and remote lighting maps. The orthographic camera follows the pointer slightly. A warm key, cool fill and soft contact shadows show depth. Keep the camera still at rest. Use demand rendering, bounded pixel density and time-based interpolation in `useFrame`. Invalidate frames until motion settles.
 
 - **04 Debt Lab** places `DebtEquilibriumSculpture` beside the controls. Each loan contributes a lacquer weight scaled to its outstanding principal. Paydown shortens the stack and levels the beam. The ceramic counterweight responds to the change in DSCR. Each covenant has one ring that tilts on breach and levels on cure. Drive travel and color directly from the same before and after engine outputs as the ledger. Preserve missing DSCR as unavailable.
 
+## Planning tables
+
+**Constraint bar.** Four limits sit in one hairline row at the top of 03 CAPITAL: investment budget and cash reserve as fields, then maximum risk and WACC as sliders. The row wraps to two columns on a tablet and one on a phone. Amounts apply on Enter or on leaving the field. Text that is not an amount returns to the last valid value.
+
+**Allocation plan.** Four KPIs lead, then one row per proposal with approved proposals first. Every action has a word, a square status mark and a plain reason. **Approve** and **Continue** are jade, **Defer** is amber and **Exit** is cinnabar. Label the plan **Projection**. A proposal opens to its yearly cash schedule.
+
+**Terms by lender.** One collapsed row per loan shows its balance, rate and terms in words. A loan follows the common terms until the user selects **Set its own terms**. Unused fields stay at zero.
+
+**Scenario comparison.** Current baseline, Rate cut, Tenure extension and Combined plan are four right-aligned columns. A lever that is not in use reads **Not set**. Keep lifetime interest, fees and the change in lifetime cost below the monthly relief. Status color applies to the breach count only.
+
+**Covenant editor.** Each loan has four optional fields with the unit × and the direction in the label. It starts open when no covenant exists and stays open after saving.
+
+## Forecast and turnaround plan
+
+**Source badges.** Contractual, Historical Avg and User Approved are text in a hairline border. They describe where a figure came from, so they never use status colors.
+
+**Horizon and debt basis.** Both are segmented controls above the weekly ledger. **Restructured Debt Plan** stays disabled, with the reason beside it, until debt terms exist. Tables longer than 13 weeks scroll inside their own region.
+
+**Actual vs. forecast.** Two fields sit beside the open week's forecast, and the signed variance updates as the user types. Closed weeks stay visible under the open one.
+
+**Cash Allocation Conflict.** The banner sits above the KPIs in 01, 03 and 04. It is Cinnabar when the pool is overdrawn and Amber when it is below the reserve. It states both claims, the shortfall and links to the other module. Do not show it while the plan fits.
+
+**Baseline and combined.** The Radar summary uses two right-aligned columns and names each change in words. In **Simulate Turnaround** the rail has a Baseline / Combined switch, and a thin tick marks the baseline position.
+
+## Historical Trends
+
+The section sits below the Red Flag Feed in 01 RADAR once two full years are verified. One year shows a single-line note. Emerging risks come first, then the comparison table, then four compact charts. The table uses tabular numerals and pairs each arrow with Better, Worse or Steady, so color is never the only signal. A rising cost is Cinnabar even though its arrow points up.
+
+Charts are inline SVG with one axis each. The first series is solid ink and the second is dashed bronze. Both carry a direct label and value. Debt and revenue share an index with the first year at 100. A missing year breaks the line. Status colors stay reserved for the grade and pillar counts.
+
 ## Interaction and evidence
 
 - Use Tailwind v4 tokens for surfaces, ink, lines and signals. Use Radix primitives for sliders, tabs and dialogs, including the drawer. Give each slider a label, unit, current value, keyboard operation and a precise input alternative. Provide a reset to the verified baseline.
 - Render engine results in Recharts with sparse ticks and hairline grids. Use inline SVG faders for the scorecard. Pair charts with accessible text and ledger values. Mark Day Zero with a labelled point. If cash stays positive, state that no depletion occurs within 13 weeks.
-- In 00, show parsing, mapping and Review & Confirm as separate steps. Identify whether mapping is local or uses the configured cloud provider before processing. If a PDF has no readable text, offer a searchable replacement or the relevant ledger template. If mapping fails, offer a retry without re-uploading the same file.
+- In 00, show parsing, mapping and Review & Confirm as separate steps. Identify whether mapping is local or uses the configured cloud provider before processing. If a page has no readable text, name the pages and offer Visual OCR, a switch to a vision model, manual entry or continuing without them. Send no image until the user chooses. If mapping fails, offer a retry without re-uploading the same file.
+- Review a PDF side by side. The original page sits on a Hinoki tray at the left with a bronze edge, page controls and a badge for Digital Text, PDF.js Fallback or Visual OCR. Scope, reporting year and printed unit lead the right pane, followed by each value in ₹ Cr beside its printed text, confidence and a `p. X` pill that turns the document to that page. Stack the panes below 1180px. Leave prior-year and standalone records unticked with the reason beside the checkbox.
 - Keep uploaded drafts in 00 until human confirmation. Distinguish a verified zero from unavailable data. Show an em dash with the reason and a route to review missing inputs. Distinguish loading, empty, failed and stale results. Never display an old scenario under new assumptions.
+- A Co-Pilot brief opens with the conclusion, then short findings, one-click scenarios, suggested next steps and links to the source records. The complete source list stays in a disclosure. Keep a conversation when controls change and label the answers that came before the change.
 - Keep citations beside Co-Pilot claims and let users inspect the cited statement, period and source location. Keep unavailable answers explicit. See the [grounding skill](../skills/ai-grounding/SKILL.md).
 
 Use the [Pilot Panel implementation checklist](../skills/pilot-panel-ui/SKILL.md) when building or reviewing a screen.

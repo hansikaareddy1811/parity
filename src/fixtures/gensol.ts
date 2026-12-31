@@ -114,6 +114,7 @@ export const gensolDemo = {
       lineItemsJson: {
         ...reportingBasis,
         openingCash: "27.50",
+        closingCash: cashAtClose,
         maintenanceCapex: "35.00",
         cfads: "190.00",
         borrowings: "370.00",

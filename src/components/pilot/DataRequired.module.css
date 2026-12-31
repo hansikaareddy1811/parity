@@ -1,0 +1,18 @@
+.card {
+  display: grid; justify-items: start; gap: 14px; padding: clamp(24px, 4vw, 46px);
+  background: var(--paper); border: 1px solid var(--line); border-top: 3px solid var(--bronze);
+}
+.card h2 { font-size: clamp(25px, 2.6vw, 36px); line-height: 1.15; }
+.card p { max-width: 62ch; color: var(--muted); font-size: 14px; }
+.badge {
+  display: inline-flex; align-items: center; gap: 7px; padding: 5px 8px;
+  font: 600 10px/1.2 var(--font-figures); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted); border: 1px solid var(--line); border-radius: 2px;
+}
+.badge i { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--muted); }
+.list { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; font: 12px/1.4 var(--font-figures); }
+.list li { display: flex; align-items: center; gap: 9px; }
+.list li > :first-child { width: 12px; text-align: center; color: var(--muted); }
+.list li[data-ready="true"] { color: var(--muted); }
+.list li[data-ready="true"] > :first-child { color: var(--good); }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }

@@ -40,7 +40,10 @@ function provider(state) {
         res.end(event(selection.slice(7), "stop") + "data: [DONE]\n\n");
       } else {
         const cite = (printed, page) => ({ printed, sourceExcerpt: printed, page, line: 1, confidence: "medium" });
-        const mapped = state.mapping ?? {
+        const content = request.messages.at(-1).content;
+        const image = Array.isArray(content) && content.find(part => part.type === "image_url");
+        if (image) state.images.push(image.image_url.url);
+        const mapped = image ? { lines: state.transcript } : state.mapping ?? {
           is_verified: false, records: [{ kind: "cash_flow", fields: {
             unit: cite("INR crore", 1), periodLabel: cite("FY25", 1), scope: cite("Consolidated", 1),
             periodStart: null, periodEnd: null, operatingCashFlow: cite("220.00", 2), capex: null,
@@ -76,7 +79,7 @@ export async function withWorkspace(run) {
   const repo = createLocalRepository(store);
   const alpha = demo("Test A " + randomUUID().slice(0, 8), "gensol-demo");
   const beta = demo("Test B " + randomUUID().slice(0, 8), "second-company");
-  const ai = { offline: false, calls: [], wrongId: false };
+  const ai = { offline: false, calls: [], images: [], transcript: [], wrongId: false };
   const mock = provider(ai);
   let app, web, browser;
   try {
@@ -97,6 +100,9 @@ export async function withWorkspace(run) {
       const target = new URL(url instanceof Request ? url.url : url);
       if (target.origin === "https://api.groq.com") {
         return originalFetch(mockURL + target.pathname.replace(/^\/openai/, ""), init);
+      }
+      if (target.origin === "https://generativelanguage.googleapis.com") {
+        return originalFetch(mockURL + target.pathname.replace(/^\/v1beta\/openai/, "/v1"), init);
       }
       if (target.hostname !== localhost && target.hostname !== "localhost") throw new Error("Unexpected remote request");
       return originalFetch(url, init);

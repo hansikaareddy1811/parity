@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { simulateDebt } from "@/engine/debt";
+import { simulateAvailableDebt, unassessedCovenants } from "@/engine/partial";
 import { simulateSurvival } from "@/engine/survival";
 import { money } from "@/lib/format";
 import type { Workspace } from "@/lib/workspace";
@@ -99,14 +99,14 @@ export function buildClaims(data: Workspace, question: string): Claim[] {
   ).replace(/[-_]/g, " ");
   const years = query.match(/\b(?:fy\s*(?:20)?|20)\d{2}\b/g) ?? [];
   if (/\b(?:standalone|previous year|last year|next year|quarterly|q[1-4])\b/.test(query)
-    || years.some((year) => !periodLabel.endsWith(year.slice(-2)))) return [];
+    || years.some((year) => !periodLabel?.endsWith(year.slice(-2)))) return [];
 
   const statements = data.financialStatements.filter((row) => row.isVerified && row.companyId === company.id
     && row.periodLabel === periodLabel && row.lineItemsJson?.scope === "consolidated"
     && row.lineItemsJson.periodEnd === data.periodEnd && row.lineItemsJson.unit === company.currency + " crore");
   if (loans.some((loan) => !loan.isVerified || loan.companyId !== company.id)
     || data.projects.some((project) => !project.isVerified || project.companyId !== company.id)
-    || survival.companyId !== company.id) return [];
+    || (survival && survival.companyId !== company.id)) return [];
   if (dates.size > 1) return [];
   const scope = ledgerScope(data, query, [...dates][0]);
   if (!scope) return [];
@@ -117,7 +117,7 @@ export function buildClaims(data: Workspace, question: string): Claim[] {
     if (scope?.named && !["loan", "project", "covenant"].includes(template)) return;
     if (!evidence.length || !evidence.every((item) => item !== null)) return;
     const balance = statements.find((row) => row.statementType === "balance_sheet");
-    if (balance && data.sources[balance.id]?.totalDebt?.fileName === "Verified loan ledger"
+    if (balance && (ledgerGoverns || data.sources[balance.id]?.totalDebt?.fileName === "Verified loan ledger")
       && evidence.some((item) => item.field === "totalDebt")) {
       for (const loan of loans) {
         evidence.push(cite(loan.id, "Loan Ledger - " + clean(loan.lenderName),
@@ -134,10 +134,16 @@ export function buildClaims(data: Workspace, question: string): Claim[] {
     return {
       field, value,
       label: title + " · " + readable(field),
-      detail: where + " · " + periodLabel + " · " + value,
+      detail: where + " · " + (periodLabel ?? "Period not verified") + " · " + value,
     };
   }
+  const { debtPosition } = data;
+  const ledgerGoverns = debtPosition.status === "explained" && debtPosition.governs === "loan_ledger";
   function source(field: Field) {
+    // A reviewer can select the ledger total. Cite each loan instead of a balance sheet cell that differs.
+    if (field === "totalDebt" && ledgerGoverns) {
+      return cite("ledger", "Loan Ledger", field, cr(statement.totalDebt!));
+    }
     const value = statement[field];
     const row = statements.find((r) =>
       (field === "costOfGoodsSold" ? r.lineItemsJson?.costOfGoodsSold : r[field]) === value);
@@ -146,7 +152,10 @@ export function buildClaims(data: Workspace, question: string): Claim[] {
   for (const key of Object.keys(labels) as Field[]) {
     const value = statement[key];
     if (value !== null && (query.includes(labels[key].toLowerCase()) || synonyms[key]?.test(query))) {
-      add("statement", labels[key] + " was " + cr(value) + ".", [source(key)]);
+      const gap = key === "totalDebt" && ["required", "explained"].includes(debtPosition.status)
+        ? " The balance sheet reports " + cr(debtPosition.balanceSheetDebt!) + " and the verified loan ledger totals "
+          + cr(debtPosition.loanLedgerDebt!) + ", a difference of " + cr(debtPosition.unreconciledDebtDifference!) + "." : "";
+      add("statement", labels[key] + " was " + cr(value) + "." + gap, [source(key)]);
     }
   }
   for (const [field, label, match] of [
@@ -205,7 +214,7 @@ export function buildClaims(data: Workspace, question: string): Claim[] {
     }
   }
 
-  if (/grade|distress|health|red flags?/.test(query)) {
+  if (scorecard.distressGrade && /grade|distress|health|red flags?/.test(query)) {
     const bands = Object.entries(scorecard.indicators).map(([name, status]) => readable(name) + " " + status);
     const fields: Field[] = ["currentAssets", "currentLiabilities", "totalDebt", "totalEquity", "netIncome", "revenue",
       "totalAssets", "ebitda", "interestExpense", "capex"];
@@ -214,15 +223,15 @@ export function buildClaims(data: Workspace, question: string): Claim[] {
       + bands.join(", ") + ". The engine grades their combined penalties (healthy 0, watch 1, distressed 2).",
       [...fields.map(source), ...payments]);
   }
-  if (/runway|cash shortage|run out|day zero|liquidity|survival|shortfall|13 week|starting cash/.test(query)) {
+  if (survival && /runway|cash shortage|run out|day zero|liquidity|survival|shortfall|\d+ week|starting cash/.test(query)) {
     const result = simulateSurvival(survival, {
       revenueDropPct: 0, arDelayDays: 0, arTightenDays: 0, inventoryCutDays: 0, apStretchDays: 0,
     });
-    const depletion = result.dayZeroWeek === null ? "no shortfall in 13 weeks" : "first shortfall in week " + result.dayZeroWeek;
+    const depletion = result.dayZeroWeek === null ? "no shortfall in " + result.weeks.length + " weeks" : "first shortfall in week " + result.dayZeroWeek;
     add("forecast", "Baseline projection with no stress adjustments, " + depletion + ". Opening cash is "
       + cr(survival.startingCash) + ". Weekly close equals opening cash plus receipts less operating outflows and debt service.",
       [cite(survival.id, "Survival plan", "startingCash", cr(survival.startingCash)),
-        cite(survival.id, "Survival plan", "weeklyScheduleJson", "Weeks 1–13 from "
+        cite(survival.id, "Survival plan", "weeklyScheduleJson", "Weeks 1–" + result.weeks.length + " from "
           + survival.weeklyScheduleJson[0]!.weekStart + " · receipts, operating outflows and debt service in Cr")]);
   }
 
@@ -241,7 +250,7 @@ export function buildClaims(data: Workspace, question: string): Claim[] {
     }
   }
   if (/debt service|loan (?:payments|repayments)|covenant|breach/.test(query)) {
-    const debt = simulateDebt(loans, data.covenants, statement,
+    const debt = simulateAvailableDebt(loans, data.covenants, statement,
       { rateReductionBps: 0, tenureExtensionMonths: 0, principalPaydownFromCash: 0 });
     if (/debt service(?! coverage)|loan (?:payments|repayments)/.test(query) && !scope.named) {
       add("loan", "Monthly debt service totals " + cr(debt.before.monthlyDebtService)
@@ -250,6 +259,9 @@ export function buildClaims(data: Workspace, question: string): Claim[] {
     }
     const evidence = new Set<Citation | null>();
     const lines: string[] = [];
+    // Tests follow the order of the terms whose inputs are verified.
+    const pending = unassessedCovenants(data.covenants, statement);
+    const terms = data.covenants.filter(row => !pending.includes(row));
     for (const [index, test] of debt.covenants.entries()) {
       if (!scope.loanIds.has(test.loanId)) continue;
       const { label, formula, sources } = covenantBasis[test.metric];
@@ -257,7 +269,7 @@ export function buildClaims(data: Workspace, question: string): Claim[] {
       const limit = (test.operator === "GTE" ? "≥ " : "≤ ") + test.threshold + "×";
       const value = test.beforeValue === null ? "unavailable, review required" : test.beforeValue + "×";
       lines.push(lender + " · " + label + " (" + formula + ") " + value + " against " + limit + " · " + test.beforeStatus);
-      evidence.add(cite(data.covenants[index]!.id, "Covenants - " + lender, "thresholdValue", label + " " + limit));
+      evidence.add(cite(terms[index]!.id, "Covenants - " + lender, "thresholdValue", label + " " + limit));
       sources.forEach((item) => evidence.add(item));
     }
     if (/covenant|breach/.test(query)) add("covenant", "Baseline tests\n" + lines.join("\n"), [...evidence]);

@@ -10,6 +10,20 @@ export type Byok = { provider: Provider; model: string; apiKey: string };
 export const isProvider = (value: unknown): value is Provider =>
   typeof value === "string" && Object.hasOwn(providers, value);
 
+// Models known to accept images. An unlisted model is treated as text-only so a scan is never sent in vain.
+const visionModels: Record<Provider | "ollama", RegExp> = {
+  gemini: /^(?:models\/)?gemini-(?!.*(?:embedding|tts|audio|live))/i,
+  openai: /^(?:chatgpt-4o|gpt-4o(?!.*(?:audio|realtime|transcribe|tts|search))|gpt-4\.1|gpt-4-turbo|gpt-5|o1(?!-(?:mini|preview))|o3(?!-mini)|o4)/i,
+  openrouter: /\/(?:gemini-|gpt-4o|gpt-4\.1|gpt-5|claude-|pixtral|llama-4|gemma-3-(?!1b|n))|vision|-vl(?:-|:|$)/i,
+  groq: /llama-4-|vision|-vl(?:-|$)/i,
+  ollama: /^(?:gemma4|gemma3(?!:(?:270m|1b))|llava|bakllava|moondream|minicpm-v|granite3\.2-vision)|vision|vl(?:-|:|$)/i,
+};
+export const visionProviders = ["gemini", "openai"] as const satisfies readonly Provider[];
+export const openRouterVision = "google/gemini-2.5-flash";
+export function isVisionModel(provider: string, model: string) {
+  return Object.hasOwn(visionModels, provider) && visionModels[provider as keyof typeof visionModels].test(model.trim());
+}
+
 export function clean(value: string) {
   return value.trim().replace(/^(['"])(.*)\1$/, "$2").trim();
 }

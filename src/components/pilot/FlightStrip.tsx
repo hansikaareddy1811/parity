@@ -16,7 +16,11 @@ type Props = {
   companyId?: string;
   companies: { id: string; name: string; isDemo: boolean }[];
   grade?: DistressGrade;
-  dayZero: number | null;
+  // At least one record is verified. Undefined Day Zero means the schedule is missing or out of date.
+  verified: boolean;
+  dayZero?: number | null;
+  /** Weeks that the shared forecast covers. */
+  horizon?: number;
   debt: string | null;
   dark: boolean;
   nav: NavigationProps;
@@ -46,6 +50,7 @@ export function FlightStrip(props: Props) {
   const { isDemo, computed } = useSandbox();
   const grade = isDemo ? computed.scorecard.distressGrade : props.grade;
   const dayZero = isDemo ? computed.survival.adjustedDayZeroWeek : props.dayZero;
+  const horizon = isDemo ? computed.forecast.weeks.length : props.horizon;
   const debt = isDemo ? computed.debt.after.totalDebt : props.debt;
   const [isDark, setDark] = useState(dark);
   const [error, setError] = useState("");
@@ -89,13 +94,13 @@ export function FlightStrip(props: Props) {
           <b className={`grade-chip ${grade ? gradeTone[grade] : "muted"}`}>{grade ?? "—"}</b>
         </div>
         <div><span className="flight-label">Day Zero</span>
-          <b className={dayZero === null ? "good" : "bad"}>{!grade ? "—" : dayZero === null ? ">13 wk" : `Week ${dayZero}`}</b>
+          <b className={dayZero === undefined ? "muted" : dayZero === null ? "good" : "bad"}>{dayZero === undefined ? "—" : dayZero === null ? `>${horizon} wk` : `Week ${dayZero}`}</b>
         </div>
         <div><span className="flight-label">Total Debt</span>
           <b>{debt === null ? "—" : `₹${num(debt, isDemo && computed.debt.appliedPaydown ? 2 : 0)} Cr`}</b>
         </div>
         <div className="verified">
-          <span className={`dot ${grade ? "good" : "watch"}`} />{isDemo ? "Demo" : grade ? "Verified" : "Incomplete"}
+          <span className={`dot ${grade ? "good" : "watch"}`} />{isDemo ? "Demo" : grade ? "Verified" : props.verified ? "Partial" : "Incomplete"}
         </div>
       </div>
       <div className="flight-tools">

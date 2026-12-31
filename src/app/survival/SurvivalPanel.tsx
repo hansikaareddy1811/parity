@@ -1,12 +1,24 @@
 "use client";
 
 import { useSandbox } from "@/sandbox/SandboxProvider";
-import { useState } from "react";
+import { useMemo } from "react";
+import Link from "next/link";
 import dynamic from "next/dynamic";
 import { RotateCcw } from "lucide-react";
+import { saveTurnaroundPlan } from "@/app/actions/survival";
 import { ControlSlider, Kpi, SectionTitle } from "@/components/pilot/Panel";
-import { simulateSurvival, type SurvivalProfileDTO } from "@/engine/survival";
-import { money, num } from "@/lib/format";
+import { useDraft } from "@/components/pilot/useDraft";
+import { changesTerms, type DebtScenarioInput } from "@/engine/debt";
+import { debtServiceSchedule, operatingRunRate, rollForward } from "@/engine/forecast";
+import { simulateSurvival } from "@/engine/survival";
+import { money } from "@/lib/format";
+import { forecastRecords, outlook, type OutlookBase } from "@/lib/outlook";
+import { noStress, type ForecastPlan as Plan, type SurvivalControls } from "@/lib/planning";
+import { itemHref } from "@/lib/readiness";
+import { selectedTerms, type PlanData } from "@/lib/turnaround";
+import { Actuals } from "./Actuals";
+import { ForecastPlan, type DebtOption } from "./ForecastPlan";
+import { WeeklyLedger } from "./WeeklyLedger";
 import styles from "./survival.module.css";
 
 const CashCurve = dynamic(() => import("./CashCurve"), {
@@ -14,35 +26,66 @@ const CashCurve = dynamic(() => import("./CashCurve"), {
   loading: () => <div className="eyebrow muted">Loading cash curve…</div>,
 });
 
-const baseline = {
-  revenueDropPct: 0, arDelayDays: 0, arTightenDays: 0, inventoryCutDays: 0, apStretchDays: 0,
-};
-
-const shortDate = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit", month: "short", timeZone: "UTC",
-});
-
-function weekLabel(week: number | null) {
-  return week === null ? "13+ wks" : "Week " + String(week).padStart(2, "0");
+/** A private plan names a saved Debt Lab scenario. The demo follows the live Debt Lab controls. */
+function useTerms(data: PlanData, scenarioId: string | null) {
+  const { isDemo, computed } = useSandbox();
+  const options = useMemo((): (DebtOption & { terms: DebtScenarioInput | null })[] => isDemo ? [] : data.scenarios.map(({ id, name }) => {
+    const terms = selectedTerms(data, id)!.terms;
+    return { id, name, terms, usable: terms !== null && changesTerms(terms) };
+  }), [isDemo, data]);
+  if (isDemo) {
+    return { options, terms: computed.plannedTerms, usable: computed.plannedTerms !== null, latest: null,
+      reason: computed.plannedTerms ? "Repayments follow the loan ledger. The terms in Debt Lab are ready to test." : "No new terms are set. Change a rate, term or prepayment first." };
+  }
+  const selected = options.find(row => row.id === scenarioId);
+  const latest = options.find(row => row.usable) ?? null;
+  return { options, terms: selected?.usable ? selected.terms : null, usable: Boolean(selected ? selected.usable : latest), latest,
+    reason: selected && !selected.usable ? "“" + selected.name + "” no longer matches the loan ledger or changes nothing, so repayments follow the contract."
+      : latest ? "Repayments follow the loan ledger. Select a saved scenario to test it here." : "Repayments follow the loan ledger. Save a scenario with new terms first." };
 }
 
-export default function SurvivalPanel(props: { profile: SurvivalProfileDTO }) {
-  const { isDemo, overlay, computed, updateSurvivalControls } = useSandbox();
-  const [local, setLocal] = useState(baseline);
-  const profile = isDemo ? computed.base.survival : props.profile;
-  const stress = isDemo ? overlay.survivalControls : local;
-  const setStress = isDemo ? updateSurvivalControls : setLocal;
-  const result = isDemo ? computed.survival : simulateSurvival(profile, stress);
+export default function SurvivalPanel({ data }: { data: PlanData }) {
+  const { isDemo, overlay, computed, updateSurvivalControls, updateForecast, resetVersion } = useSandbox();
+  const draft = useDraft(data.turnaround, (revision, plan) => saveTurnaroundPlan(data.company.id, revision, plan));
+  const base: OutlookBase = isDemo ? computed.base : data;
+  const plan: Plan = isDemo ? computed.forecastPlan : draft.plan;
+  const stress = isDemo ? overlay.survivalControls : draft.plan.controls;
+  const change: (next: Partial<Plan>) => void = isDemo ? updateForecast : draft.change;
+  const setStress = (controls: SurvivalControls) => isDemo ? updateSurvivalControls(controls) : draft.change({ controls });
+
+  const debt = useTerms(data, draft.plan.scenarioId);
+  const basis = plan.debtBasis === "restructured" && debt.terms ? "restructured" : "contractual";
+  const contractual = outlook(base, plan)!;
+  const { forecast, profile } = basis === "restructured" ? outlook(base, plan, debt.terms)! : contractual;
+  const result = simulateSurvival(profile, stress);
+  const { horizon } = plan;
   const { dayZeroWeek, adjustedDayZeroWeek, unlockBreakdown, workingCapitalUnlocked } = result;
+  const weekLabel = (week: number | null) => week === null ? horizon + "+ wks" : "Week " + String(week).padStart(2, "0");
+
+  const records = forecastRecords(base);
+  const parts = [
+    operatingRunRate(records.statement) && "average weekly receipts and costs",
+    debtServiceSchedule(records, [forecast.weeks[0]!.weekStart]) && "contractual repayments",
+  ].filter(part => part !== null);
+
   const changed = Object.values(stress).some(Boolean);
-  function adjust(name: keyof typeof baseline) {
+  // Releasing working capital needs annual revenue and cost of goods sold.
+  const lever = (days: number) => profile.workingCapital ? days : 0;
+  function adjust(name: keyof SurvivalControls) {
     return (value: number) => setStress({ ...stress, [name]: value });
+  }
+  /** Date the plan when it is switched on. Its prepayments and fees are paid that week. */
+  function setBasis(debtBasis: Plan["debtBasis"], scenarioId = draft.plan.scenarioId ?? debt.latest?.id ?? null) {
+    const next = { debtBasis, planWeek: debtBasis === "restructured" ? plan.planWeek ?? forecast.weeks[0]!.weekStart : null };
+    if (isDemo) updateForecast(next);
+    else draft.change({ ...next, scenarioId });
   }
 
   return (
     <>
       <div className="kpi-grid" aria-live="polite" aria-atomic="true">
-        <Kpi label="Starting cash" value={money(String(profile.startingCash))} detail="Opening balance" />
+        <Kpi label="Starting cash" value={money(String(profile.startingCash))}
+          detail={forecast.completed.length ? "After " + forecast.completed.length + (forecast.completed.length === 1 ? " completed week" : " completed weeks") : "Opening balance"} />
         <Kpi label="Day Zero" value={weekLabel(dayZeroWeek)}
           tone={dayZeroWeek === null ? "good" : "bad"}
           detail={dayZeroWeek === null ? "Baseline stays solvent" : "First baseline shortfall"} />
@@ -50,12 +93,18 @@ export default function SurvivalPanel(props: { profile: SurvivalProfileDTO }) {
           tone={workingCapitalUnlocked ? "good" : undefined} detail="One-time release in W01" />
         <Kpi label="Adjusted runway" value={weekLabel(adjustedDayZeroWeek)}
           tone={adjustedDayZeroWeek === null ? "good" : "bad"}
-          detail={adjustedDayZeroWeek === null ? "No shortfall in 13 weeks" : "First projected shortfall"} />
+          detail={adjustedDayZeroWeek === null ? "No shortfall in " + horizon + " weeks" : "First projected shortfall"} />
       </div>
 
-      <section className={"panel " + styles.simulator} aria-label="13-week cash simulation">
+      <ForecastPlan plan={plan} forecast={forecast} basis={basis} demo={isDemo} status={draft.status} onChange={change} onBasis={setBasis} onSave={draft.save}
+        dayZero={{ contractual: simulateSurvival(contractual.profile, noStress).dayZeroWeek, restructured: dayZeroWeek }}
+        prefill={{ available: parts.length > 0, parts: parts.join(" and ") }}
+        debt={{ available: debt.usable, reason: debt.reason, options: debt.options, selected: draft.plan.scenarioId,
+          onSelect: id => id === null ? setBasis("contractual", null) : draft.change({ scenarioId: id }) }} />
+
+      <section className={"panel " + styles.simulator} aria-label={horizon + "-week cash simulation"}>
         <div className={styles.figure}>
-          <SectionTitle title="13-week cash curve">
+          <SectionTitle title={horizon + "-week cash curve"}>
             <div className={styles.legend}>
               <span className={changed ? styles.dashed : undefined}>Baseline</span>
               {changed && <span>Adjusted</span>}
@@ -65,16 +114,16 @@ export default function SurvivalPanel(props: { profile: SurvivalProfileDTO }) {
             <CashCurve result={result} changed={changed} />
           </div>
           <div className={styles.caption}>
-            <span className="muted">Week 13 close</span>
+            <span className="muted">Week {horizon} close</span>
             <span className="mono">{money(result.adjustedEndingCash)} Cr</span>
             {result.deferredInflow !== 0 && (
-              <span className="muted">Deferred beyond W13 <span className="mono">{money(result.deferredInflow)} Cr</span></span>
+              <span className="muted">Deferred beyond W{horizon} <span className="mono">{money(result.deferredInflow)} Cr</span></span>
             )}
           </div>
         </div>
         <div className={styles.controls}>
           <SectionTitle title="Liquidity controls">
-            <button type="button" className="btn" disabled={!changed} onClick={() => setStress(baseline)}>
+            <button type="button" className="btn" disabled={!changed} onClick={() => setStress(noStress)}>
               <RotateCcw size={13} /> Reset
             </button>
           </SectionTitle>
@@ -84,12 +133,13 @@ export default function SurvivalPanel(props: { profile: SurvivalProfileDTO }) {
             <ControlSlider label="AR delay" value={stress.arDelayDays} min={0} max={91}
               unit=" days" onChange={adjust("arDelayDays")} />
             <div className={"eyebrow muted " + styles.subhead}>Working capital</div>
-            <ControlSlider label="AR tightening" value={stress.arTightenDays} min={0} max={profile.receivablesDays}
+            <ControlSlider label="AR tightening" value={stress.arTightenDays} min={0} max={lever(profile.receivablesDays)}
               unit=" days" onChange={adjust("arTightenDays")} />
-            <ControlSlider label="Inventory cut" value={stress.inventoryCutDays} min={0} max={profile.inventoryDays}
+            <ControlSlider label="Inventory cut" value={stress.inventoryCutDays} min={0} max={lever(profile.inventoryDays)}
               unit=" days" onChange={adjust("inventoryCutDays")} />
-            <ControlSlider label="AP stretch" value={stress.apStretchDays} min={0} max={90}
+            <ControlSlider label="AP stretch" value={stress.apStretchDays} min={0} max={lever(90)}
               unit=" days" onChange={adjust("apStretchDays")} />
+            {!profile.workingCapital && <p className="muted text-xs py-3">Working capital levers need annual revenue and cost of goods sold. <Link className="underline" href={itemHref("incomeStatement")}>Upload the income statement in 00 DATA</Link>.</p>}
           </div>
         </div>
         {workingCapitalUnlocked !== 0 && (
@@ -102,46 +152,9 @@ export default function SurvivalPanel(props: { profile: SurvivalProfileDTO }) {
         )}
       </section>
 
-      <section className="panel">
-        <SectionTitle title="Weekly cash ledger">
-          <span className="eyebrow muted">{changed ? "Adjusted flows" : "Baseline"} · ₹ Cr</span>
-        </SectionTitle>
-        <div className="table-scroll">
-          <table className={"ledger " + styles.ledger}>
-            <caption className="sr-only">Weekly cash flows and closing balances in INR crores</caption>
-            <thead>
-              <tr>
-                <th scope="col">Week</th>
-                <th scope="col">Inflow</th>
-                <th scope="col">Outflow</th>
-                <th scope="col">Debt service</th>
-                <th scope="col">Net cash flow</th>
-                <th scope="col">Base close</th>
-                <th scope="col">Adjusted close</th>
-              </tr>
-            </thead>
-            <tbody>
-              {result.adjustedWeeks.map((row, index) => (
-                <tr key={row.week} data-shortfall={row.week === adjustedDayZeroWeek}>
-                  <td>
-                    <span className="mono">W{String(row.week).padStart(2, "0")}</span>
-                    <span className={"muted " + styles.date}>
-                      {shortDate.format(new Date(profile.weeklyScheduleJson[index]!.weekStart))}
-                    </span>
-                    {row.week === adjustedDayZeroWeek && <span className="bad eyebrow">Day Zero</span>}
-                  </td>
-                  <td>{num(row.inflow)}</td>
-                  <td>{num(row.outflow)}</td>
-                  <td>{num(row.debtService)}</td>
-                  <td>{num(row.netCashFlow)}</td>
-                  <td className="muted">{num(result.weeks[index]!.endingCash)}</td>
-                  <td className={row.endingCash < 0 ? "bad" : undefined}>{num(row.endingCash)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <WeeklyLedger key={"ledger" + resetVersion} weeks={forecast.weeks} result={result} changed={changed} edits={plan.edits} onEdits={edits => change({ edits })} />
+      <Actuals key={"actuals" + resetVersion} forecast={forecast} onRecord={actual => change({ actuals: rollForward(plan, forecast, actual).actuals })}
+        onUndo={() => change({ actuals: plan.actuals.slice(0, -1) })} />
     </>
   );
 }

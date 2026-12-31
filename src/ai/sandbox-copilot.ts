@@ -1,8 +1,11 @@
 import { evaluatePortfolio } from "@/engine/capital";
 import { simulateSurvival } from "@/engine/survival";
 import { covenantMultiple, money, multiple, pct } from "@/lib/format";
+import { refinanceSandbox } from "@/sandbox/compute";
 import { SANDBOX_PRESETS, SOLVED_OVERLAYS } from "@/sandbox/presets";
+import { historyFor } from "@/sandbox/history";
 import { presetIds, type CompanyWorkspaceDTO, type ComputedSandboxState } from "@/sandbox/types";
+import { briefAnswer, missing, type BriefFacts } from "./copilot-brief";
 
 export const sandboxPrompts = [
   "Why is this company graded distressed?",
@@ -12,6 +15,15 @@ export const sandboxPrompts = [
   "Summarize the current turnaround impact.",
 ];
 
+export const executivePrompts = [
+  "What are my biggest financial risks?",
+  "Why is my company making losses?",
+  "Why is my debt increasing?",
+  "Which financial ratios are concerning?",
+  "Which projects are generating poor returns?",
+  "How has our performance changed over the last 3 years?",
+];
+
 const metricNames = {
   DSCR: "DSCR", DEBT_TO_EQUITY: "debt to equity",
   CURRENT_RATIO: "current ratio", INTEREST_COVERAGE: "interest coverage",
@@ -19,8 +31,8 @@ const metricNames = {
 
 const cr = (value: number | string) => money(value) + " Cr";
 const cite = (answer: string, source: string) => answer + "\n[Source: " + source + "]";
-const runway = (week: number | null) => week === null
-  ? "Cash stays nonnegative through Week 13."
+const runway = ({ adjustedDayZeroWeek: week, adjustedWeeks }: ComputedSandboxState["survival"]) => week === null
+  ? "Cash stays nonnegative through Week " + adjustedWeeks.length + "."
   : "Cash first turns negative in Week " + week + ".";
 
 function dscr(debt: ComputedSandboxState["debt"], side: "before" | "after" = "after") {
@@ -66,17 +78,18 @@ function exits(workspace: CompanyWorkspaceDTO, { portfolio, debt }: ComputedSand
     "03 Capital · Project Performance Ledger · 04 Debt Lab · Paydown");
 }
 
-function liquidity(workspace: CompanyWorkspaceDTO, { survival, base }: ComputedSandboxState) {
+function liquidity(workspace: CompanyWorkspaceDTO, { survival, profile }: ComputedSandboxState) {
   const { adjustedDayZeroWeek: week, adjustedEndingCash, workingCapitalUnlocked } = survival;
-  const cash = runway(week) + " Your controls release " + cr(workingCapitalUnlocked) +
-    " and leave " + cr(adjustedEndingCash) + " at Week 13.";
-  const source = "02 Survival · 13-week cash ledger";
+  const weeks = survival.adjustedWeeks.length;
+  const cash = runway(survival) + " Your controls release " + cr(workingCapitalUnlocked) +
+    " and leave " + cr(adjustedEndingCash) + " at Week " + weeks + ".";
+  const source = "02 Survival · " + weeks + "-week cash ledger";
   if (week === null) return cite(cash, source);
 
   const id = presetIds.find(id => SANDBOX_PRESETS[id].company.id === workspace.company.id);
   if (!id) return cite(cash, source);
   const controls = SOLVED_OVERLAYS[id].survivalControls;
-  const forecast = simulateSurvival(base.survival, controls);
+  const forecast = simulateSurvival(profile, controls);
   const settings = [
     controls.arTightenDays && "collect " + controls.arTightenDays + " days earlier",
     controls.inventoryCutDays && "trim inventory by " + controls.inventoryCutDays + " days",
@@ -84,7 +97,7 @@ function liquidity(workspace: CompanyWorkspaceDTO, { survival, base }: ComputedS
   ].filter(Boolean).join(", ");
   return cite(cash + "\nIn Survival, " + settings + ". With a " + pct(controls.revenueDropPct) +
     " revenue drop and " + controls.arDelayDays + " days of extra collection delay, " +
-    "that projection ends Week 13 at " + cr(forecast.adjustedEndingCash) + ".", source + " · Rescue preset");
+    "that projection ends Week " + weeks + " at " + cr(forecast.adjustedEndingCash) + ".", source + " · Rescue preset");
 }
 
 function covenants({ debt }: ComputedSandboxState) {
@@ -101,8 +114,8 @@ function covenants({ debt }: ComputedSandboxState) {
 function impact({ debt, survival, portfolio, isSolved }: ComputedSandboxState) {
   const { before, after } = debt;
   return [
-    cite((isSolved ? "All three rescue objectives are complete. " : "") + runway(survival.adjustedDayZeroWeek) +
-      " Week 13 ends at " + cr(survival.adjustedEndingCash) + ".", "02 Survival · Adjusted cash"),
+    cite((isSolved ? "All three rescue objectives are complete. " : "") + runway(survival) +
+      " Week " + survival.adjustedWeeks.length + " ends at " + cr(survival.adjustedEndingCash) + ".", "02 Survival · Adjusted cash"),
     cite("Selected exits release " + cr(portfolio.freedCashFromExits) + ".", "03 Capital · Project decisions"),
     cite("Baseline → scenario\nDebt " + cr(before.totalDebt) + " → " + cr(after.totalDebt) +
       "\nMonthly service " + cr(before.monthlyDebtService) + " → " + cr(after.monthlyDebtService) +
@@ -112,8 +125,34 @@ function impact({ debt, survival, portfolio, isSolved }: ComputedSandboxState) {
   ].join("\n\n");
 }
 
+function sandboxFacts(workspace: CompanyWorkspaceDTO, computed: ComputedSandboxState): BriefFacts {
+  const { base, overlay, survival, profile, debt, portfolio, scorecard, flags } = computed;
+  const { survivalControls, debtControls } = overlay;
+  const decided = Object.values(overlay.projectDecisions).length > 0;
+  return {
+    data: { ...base, sources: {}, history: historyFor(workspace.company.id, base.periodLabel) },
+    scorecard, portfolio, flags, service: debt.after,
+    simulated: decided || Object.values(survivalControls).some(Boolean) || debtControls.applyFreedCash
+      || debtControls.rateReductionBps > 0 || debtControls.tenureExtensionMonths > 0
+      || Object.keys(debtControls.facilities ?? {}).length > 0,
+    covenants: debt.covenants.map(row => ({
+      loanId: row.loanId, loanName: row.loanName, metric: row.metric, operator: row.operator, threshold: row.threshold,
+      value: row.afterValue, status: row.afterStatus, unavailable: row.afterReason === "unavailable",
+    })),
+    cash: {
+      id: base.survival.id, week: survival.adjustedDayZeroWeek, weeks: survival.adjustedWeeks.length, opening: profile.startingCash, closing: survival.adjustedEndingCash,
+    },
+    // Match Debt Lab in the demo, including its disclosed refinancing assumption.
+    simulate: terms => refinanceSandbox({ workspace, base }, terms).debt,
+  };
+}
+
 // Demo questions select a local answer. Neither the text nor a previous answer supplies any figures.
-export function sandboxCopilot(question: string, workspace: CompanyWorkspaceDTO, computed: ComputedSandboxState) {
+export function sandboxCopilot(question: string, workspace: CompanyWorkspaceDTO, computed: ComputedSandboxState, earlier: readonly string[] = []) {
+  const routed = briefAnswer(sandboxFacts(workspace, computed), question, earlier);
+  const unavailable = cite("That figure is not in your verified financial profile. Ask about the grade, cash runway, project exits, debt or covenants.",
+    workspace.company.name + " · Sandbox profile");
+  if ("answer" in routed) return routed.answer === missing ? unavailable : routed.answer;
   const input = question.trim().toLowerCase();
   if (/\b(turnaround|impact|summary|summari[sz]e|rescue|progress)\b/.test(input)) return impact(computed);
   if (/\b(covenants?|breach(?:es|ed)?|cured?)\b/.test(input)) return covenants(computed);
@@ -135,6 +174,5 @@ export function sandboxCopilot(question: string, workspace: CompanyWorkspaceDTO,
     return cite("Total debt is " + cr(after.totalDebt) + ". Monthly service is " + cr(after.monthlyDebtService) +
       " and DSCR is " + dscr(computed.debt) + ".", "04 Debt Lab · Scenario totals");
   }
-  return cite("That figure is not in your verified financial profile. Ask about the grade, cash runway, project exits, debt or covenants.",
-    workspace.company.name + " · Sandbox profile");
+  return unavailable;
 }

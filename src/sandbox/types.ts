@@ -1,4 +1,5 @@
 import type { VerifiedProfile } from "@/db/repository";
+import type { CapitalPlan, ForecastPlan, LenderTerms } from "@/lib/planning";
 import type { computeSandbox } from "./compute";
 
 export const demoYears = ["FY26", "FY25", "FY24"] as const;
@@ -25,7 +26,14 @@ export type SandboxOverlayState = {
     apStretchDays: number;
   };
   projectDecisions: Record<string, "continue" | "review" | "exit">;
-  debtControls: { rateReductionBps: number; tenureExtensionMonths: number; applyFreedCash: boolean };
+  debtControls: {
+    rateReductionBps: number; tenureExtensionMonths: number; applyFreedCash: boolean; loanId?: string | null;
+    facilities?: Record<string, LenderTerms>;
+  };
+  /** Proposals and limits in 03 CAPITAL. Absent until the visitor changes one. */
+  capitalPlan?: CapitalPlan;
+  /** Horizon, edits, actual weeks and debt basis in 02 SURVIVAL. Absent until the visitor changes one. */
+  forecast?: ForecastPlan;
   savedScenarios: SavedScenarioDTO[];
   missionDismissed: boolean;
 };

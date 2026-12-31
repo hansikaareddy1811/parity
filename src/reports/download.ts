@@ -29,7 +29,7 @@ async function storedSelection(request: Request) {
     return unavailable("Invalid dossier selection.", 400);
   }
   const data = await getActiveCompanyData();
-  if (!data) return unavailable("Confirm the financial profile in Data Hub first.", 409);
+  if (!data?.completeness.completed) return unavailable("Confirm at least one financial record in Data Hub first.", 409);
   const report = createDossier(data, parsed.data.scenarioId);
   if (!report) return unavailable("This scenario is unavailable for the active company.", 404);
   if (parsed.data.revision && parsed.data.revision !== report.revision) {

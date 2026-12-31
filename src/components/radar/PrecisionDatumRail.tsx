@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { ArrowRight, ChevronDown, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { RequirementAction, RequirementList } from "@/components/pilot/DataRequired";
 import type { Pillar, RailReading } from "@/lib/datum-rail";
+import { changeTone, outcomeRows } from "@/lib/plan-copy";
+import type { TurnaroundView } from "@/lib/turnaround";
 import styles from "./PrecisionDatumRail.module.css";
 
 const destinations = { "/survival": "02 SURVIVAL", "/capital": "03 CAPITAL", "/debt": "04 DEBT LAB" };
@@ -12,6 +15,8 @@ const compactMetrics: Record<Pillar, string> = {
   efficiency: "Asset turns", cashFlow: "FCF ₹ Cr", debtServicing: "DSCR",
 };
 const grades = { healthy: "Healthy", watch: "Watch", distressed: "Distressed" };
+const required = "Data required";
+const label = (row: RailReading) => row.status ? grades[row.status] : required;
 const ticks = Array.from({ length: 21 }, (_, i) => {
   const w = i % 5 === 0 ? 15 : i % 2 === 0 ? 8 : 4;
   return "M-11 " + (i * 7) + "h-" + w + "M11 " + (i * 7) + "h" + w;
@@ -108,6 +113,10 @@ const hardwareStyles = `
 }
 .${styles.rail} .${styles.details} { color: var(--ink); overflow-wrap: anywhere; border-top: 0; }
 .${styles.rail} .${styles.details} > * { min-width: 0; }
+/* No verified source, no signal. A bare steel cap rests on the datum without a lit lens. */
+.${styles.chassis} [data-status="required"] .${styles.knob} { filter: drop-shadow(0 1px 1px #2C1A0940); opacity: .72; }
+.${styles.chassis} [data-status="required"] :is(.${styles.plate}, .${styles.ticks}) { opacity: .6; }
+.${styles.chassis} [data-status="required"] .${styles.slot}::after { content: none; }
 @container (max-width: 1070px) {
   .${styles.chassis} .${styles.datum} strong { max-width: 68px; font-size: 7.2px; }
 }
@@ -124,35 +133,59 @@ const hardwareStyles = `
 }
 `;
 
-function Fader({ position }: { position: number }) {
+const bronzeStops = [["0", "#FAE5BB"], [".13", "#B99A64"], [".22", "#E0C492"], [".61", "#AE8951"], [".81", "#C5A573"], [".87", "#75572F"], ["1", "#47341E"]];
+const mutedStops = [["0", "#E4DED3"], [".13", "#ABA498"], [".22", "#C9C2B6"], [".61", "#A29B90"], [".81", "#B5AEA2"], [".87", "#767067"], ["1", "#4B4741"]];
+
+function Fader({ position, locked, from }: { position: number; locked: boolean; from?: number }) {
   const bronze = useId();
   return <span className={styles.track} aria-hidden style={{ "--cap-position": position + "%" } as CSSProperties}>
     <svg className={styles.ticks} viewBox="-27 -1 54 142" preserveAspectRatio="none" fill="none">
       <path d={ticks} stroke="currentColor" shapeRendering="crispEdges" />
     </svg>
     <span className={styles.slot}/>
+    {from !== undefined && <span className={styles.ghost} style={{ bottom: from + "%" }}/>}
     <svg viewBox="0 0 52 26" className={styles.knob} style={{ bottom: "var(--cap-position)" }}>
       <defs>
         <linearGradient id={bronze} x2="0" y2="1">
-          <stop stopColor="#FAE5BB"/><stop offset=".13" stopColor="#B99A64"/>
-          <stop offset=".22" stopColor="#E0C492"/><stop offset=".61" stopColor="#AE8951"/>
-          <stop offset=".81" stopColor="#C5A573"/><stop offset=".87" stopColor="#75572F"/>
-          <stop offset="1" stopColor="#47341E"/>
+          {(locked ? mutedStops : bronzeStops).map(([offset, color]) => <stop key={offset} offset={offset} stopColor={color}/>)}
         </linearGradient>
       </defs>
       <path d="M3 1H49L51 3V23L49 25H3L1 23V3Z" fill={"url(#" + bronze + ")"} stroke="#44331D"/>
       <path d="M3 2.5H49M2.5 4V21M49.5 4V21" stroke="#FFF0C9" strokeOpacity=".6"/>
       <path d="M5 9H16M5 13H16M5 17H16M36 9H47M36 13H47M36 17H47" stroke="#5D4222"/>
       <path d="M5 10H16M5 14H16M5 18H16M36 10H47M36 14H47M36 18H47" stroke="#F9DFAD"/>
-      <circle cx="26" cy="13" r="7.5" fill="#1A1816" stroke="#E8CA94"/>
-      <circle cx="26" cy="13" r="4.8" fill="var(--signal)" stroke="#F4EFE6" strokeWidth=".65"
-        style={{ filter: "drop-shadow(0 0 2px var(--signal))" }}/>
-      <circle cx="24.7" cy="11.3" r="1.35" fill="#fff" opacity=".72"/>
+      <circle cx="26" cy="13" r="7.5" fill={locked ? "#A29B90" : "#1A1816"} stroke={locked ? "#6B655C" : "#E8CA94"}/>
+      {!locked && <>
+        <circle cx="26" cy="13" r="4.8" fill="var(--signal)" stroke="#F4EFE6" strokeWidth=".65"
+          style={{ filter: "drop-shadow(0 0 2px var(--signal))" }}/>
+        <circle cx="24.7" cy="11.3" r="1.35" fill="#fff" opacity=".72"/>
+      </>}
     </svg>
   </span>;
 }
 
 function Telemetry({ row, close }: { row: RailReading; close: () => void }) {
+  const dismiss = <button type="button" onClick={close} className="icon-button" aria-label="Close pillar details"><X size={16} /></button>;
+  if (!row.status) {
+    const missing = row.needs.filter(need => !need.ready).map(need => need.label.toLowerCase());
+    return <div className={styles.details} data-status="required">
+      <div>
+        <span className={styles.caption}>{row.name} · {required}</span>
+        <h3>{row.metric}</h3>
+        <div className="font-mono">— vs {row.threshold} parity</div>
+      </div>
+      <div>
+        <span className={styles.caption + " mb-2 block"}>Records needed</span>
+        <RequirementList rows={row.needs} />
+      </div>
+      <div>
+        <span className={styles.caption}>To open this pillar</span>
+        <p>Confirm the {new Intl.ListFormat("en-GB").format(missing)} for the active reporting period. No value or grade is estimated until then.</p>
+        <RequirementAction rows={row.needs} className="btn" />
+      </div>
+      {dismiss}
+    </div>;
+  }
   return <div className={styles.details} data-status={row.status}>
     <div>
       <span className={styles.caption}>{row.name} · {grades[row.status]}</span>
@@ -168,13 +201,31 @@ function Telemetry({ row, close }: { row: RailReading; close: () => void }) {
       <p>{row.lever}</p>
       <Link href={row.href} className="btn">Open {destinations[row.href]} <ArrowRight size={14} aria-hidden /></Link>
     </div>
-    <button type="button" onClick={close} className="icon-button" aria-label="Close pillar details"><X size={16} /></button>
+    {dismiss}
   </div>;
 }
 
-export function PrecisionDatumRail({ readings, solved, onSelect }: {
+const headline = ["grade", "shortfallWeek", "closingCash", "dscr", "breachedCovenants"];
+/** The combined result of Survival, Capital and Debt Lab, one step under the instrument. */
+function Outcome({ view }: { view: TurnaroundView }) {
+  const rows = outcomeRows(view.baseline, view.combined, view.changes, view.horizon).filter(row => headline.includes(row.key));
+  return <dl className={styles.outcome} aria-label="Baseline to combined turnaround">
+    {rows.map(row => <div key={row.key}><dt>{row.label}</dt>
+      <dd>{row.before} <ArrowRight size={12} aria-label="to" /> <b className={row.change ? changeTone[row.change] : undefined}>{row.after}</b></dd></div>)}
+  </dl>;
+}
+
+export function PrecisionDatumRail({ readings, solved, onSelect, turnaround }: {
   readings: RailReading[]; solved: boolean; onSelect: (group: Pillar | "all") => void;
+  /** Present when a plan exists. The reader can switch between verified and combined readings. */
+  turnaround?: { view: TurnaroundView; baseline: RailReading[]; simulating: boolean; onChange: (simulate: boolean) => void };
 }) {
+  const before = new Map(turnaround?.simulating ? turnaround.baseline.map(row => [row.id, row]) : []);
+  /** The verified reading, only where the plan moves it. */
+  function moved(row: RailReading) {
+    const from = before.get(row.id);
+    return from?.status && (from.live !== row.live || from.position !== row.position) ? from : undefined;
+  }
   // Keep the last reading mounted until the grid has finished closing.
   const [last, setLast] = useState<Pillar>("liquidity");
   const [open, setOpen] = useState(false);
@@ -228,8 +279,16 @@ export function PrecisionDatumRail({ readings, solved, onSelect }: {
         <span>{sweep ? "Rescue complete // calibrating" : "Precision Datum Engine // Metric Equilibrium"}</span>
       </div>
       <div className={styles.legend}>
-        {Object.entries(grades).map(([grade, label]) => <span data-status={grade} key={grade}><i/>{label}</span>)}
+        {Object.entries(grades).map(([grade, name]) => <span data-status={grade} key={grade}><i/>{name}</span>)}
+        {readings.some(row => !row.status) && <span data-status="required"><i/>{required}</span>}
       </div>
+      {turnaround && <div className={styles.mode}>
+        <span className="eyebrow muted" id="rail-mode">Simulate Turnaround</span>
+        <div className="tabs" role="group" aria-labelledby="rail-mode">
+          <button type="button" aria-pressed={!turnaround.simulating} onClick={() => turnaround.onChange(false)}>Baseline</button>
+          <button type="button" aria-pressed={turnaround.simulating} onClick={() => turnaround.onChange(true)}>Combined</button>
+        </div>
+      </div>}
     </header>
     <div className="overflow-x-auto">
       <div className="min-w-[536px]">
@@ -242,11 +301,11 @@ export function PrecisionDatumRail({ readings, solved, onSelect }: {
             </svg>)}
           <div className={styles.bank + " grid grid-cols-6"}>
             {readings.map((row, i) => <button key={row.id} className={styles.channel} type="button"
-              data-pillar={row.id} data-status={row.status} data-position={row.position}
-              aria-label={row.name + " fader, " + row.metric + " " + row.live + (row.id === "cashFlow" ? " Cr" : "") + ", " + grades[row.status]} {...controls(row.id)}>
+              data-pillar={row.id} data-status={row.status ?? "required"} data-position={row.position}
+              aria-label={row.name + " fader, " + row.metric + " " + row.live + (row.status && row.id === "cashFlow" ? " Cr" : "") + ", " + label(row) + (moved(row) ? ", baseline " + moved(row)!.live : "")} {...controls(row.id)}>
               <span className={styles.plate}><span>{row.name}</span><abbr>{row.short}</abbr></span>
-              <Fader position={sweep ? Math.max(row.position, 92 - i * 3) : row.position}/>
-              <span className={styles.state}><i/>{grades[row.status]}</span>
+              <Fader locked={!row.status} from={moved(row)?.position} position={sweep && row.status ? Math.max(row.position, 92 - i * 3) : row.position}/>
+              <span className={styles.state}><i/>{label(row)}</span>
             </button>)}
             <div className={styles.datum} aria-hidden>
               <strong>Parity Datum {"//"} Equilibrium</strong>
@@ -254,18 +313,20 @@ export function PrecisionDatumRail({ readings, solved, onSelect }: {
           </div>
         </div>
         <div className={styles.cards + " grid grid-cols-6"}>
-          {readings.map(row => <article key={row.id} data-status={row.status}>
+          {readings.map(row => <article key={row.id} data-status={row.status ?? "required"}>
             <button type="button" aria-label={"Inspect " + row.name + " ratios"} {...controls(row.id)}>
               <span className={styles.cardName}>{row.name}<ChevronDown aria-hidden size={14}/></span>
               <span className={styles.value}>{row.live}</span>
               <span className={styles.compactValue}>{row.live.replace("₹", "")}</span>
-              <span className={styles.compactMetric}>{compactMetrics[row.id]}</span>
-              <span className={styles.metric}>{row.metric}{row.id === "cashFlow" && " · Cr"}</span>
+              {moved(row) && <span className={styles.was}>was {moved(row)!.live}</span>}
+              <span className={styles.compactMetric}>{row.status ? compactMetrics[row.id] : required}</span>
+              <span className={styles.metric}>{row.status ? row.metric + (row.id === "cashFlow" ? " · Cr" : "") : required}</span>
             </button>
           </article>)}
         </div>
       </div>
     </div>
+    {turnaround?.simulating && <Outcome view={turnaround.view} />}
     <div className={styles.drawer} id="pillar-details" data-open={!!selectedPillar} inert={!selectedPillar}
       role="region" aria-label="Pillar telemetry">
       <div>

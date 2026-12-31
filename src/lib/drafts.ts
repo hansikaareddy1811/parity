@@ -1,17 +1,22 @@
+import { covenantFields, covenantLabel } from "./covenants";
+import type { CellSource } from "./document-normalization";
+import type { PageMethod } from "./document-reading";
+
 export type DraftCell = {
   value: string | null;
   confidence: "high" | "medium" | "low";
   sourceExcerpt: string;
   location: string;
   corrected?: boolean;
+  source?: CellSource;
 };
 export type DraftRecord = {
   kind: "loan" | "project" | "balance_sheet" | "income_statement" | "cash_flow";
   fields: Record<string, DraftCell>;
 };
-export type Extraction = { records: DraftRecord[]; evidence: unknown; raw: unknown };
+export type Extraction = { records: DraftRecord[]; evidence: unknown; raw: unknown; notes?: string[] };
 
-export type ReviewRow = DraftRecord & { id: string; isVerified: boolean };
+export type ReviewRow = DraftRecord & { id: string; isVerified: boolean; excluded?: boolean };
 export type ReviewDocument = {
   id: string;
   fileName: string;
@@ -20,6 +25,9 @@ export type ReviewDocument = {
   error: string | null;
   canRetry: boolean;
   unreadablePages: number[];
+  isPdf: boolean;
+  methods: PageMethod[];
+  notes: string[];
 };
 
 export const distress = {
@@ -34,21 +42,23 @@ export const kinds = {
   income_statement: "Income statement", cash_flow: "Cash flow",
 };
 export function fieldLabel(field: string) {
-  return field.replace(/Pct$/, " (%)").replace(/([A-Z])/g, " $1")
+  return covenantLabel(field) ?? field.replace(/Pct$/, " (%)").replace(/([A-Z])/g, " $1")
     .replace(/^./, c => c.toUpperCase()).replace("Ebitda", "EBITDA")
     .replace("Is Secured", "Secured").replace("Collateral Desc", "Collateral");
 }
 export const fields = {
-  loan: ["lenderName", "principalOutstanding", "interestRatePct", "monthlyRepayment", "maturityDate", "isSecured", "collateralDesc"],
+  loan: ["lenderName", "principalOutstanding", "interestRatePct", "monthlyRepayment", "maturityDate", "isSecured", "collateralDesc", ...covenantFields],
   project: ["name", "initialInvestment", "additionalCapital", "annualRevenue", "operatingCosts", "remainingCapex",
     "expectedReturnPct", "actualReturnPct", "liquidationValue", "riskScore", "strategicImportance", "status"],
   balance_sheet: ["cashAndEquivalents", "currentAssets", "currentLiabilities", "inventory", "accountsReceivable",
     "accountsPayable", "totalAssets", "totalDebt", "totalEquity"],
   income_statement: ["revenue", "costOfGoodsSold", "ebitda", "netIncome", "interestExpense"],
-  cash_flow: ["operatingCashFlow", "capex"],
+  cash_flow: ["operatingCashFlow", "capex", "openingCash", "closingCash"],
 };
 export const periodFields = ["periodLabel", "periodStart", "periodEnd", "scope", "unit"];
-export const optionalFields = ["accountsReceivable", "accountsPayable", "operatingCashFlow", "collateralDesc"];
+export const optionalFields = ["accountsReceivable", "accountsPayable", "operatingCashFlow", "collateralDesc", "openingCash", "closingCash", ...covenantFields];
+// Reviewed inputs without a statement column of their own.
+export const lineItemFields = ["costOfGoodsSold", "openingCash", "closingCash"];
 export function rowKeys(kind: DraftRecord["kind"]) {
   return kind === "loan" || kind === "project" ? fields[kind] : [...periodFields, ...fields[kind]];
 }

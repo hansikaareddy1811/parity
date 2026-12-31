@@ -5,8 +5,10 @@ import { POST as excel } from "@/app/api/export/excel/route";
 import { POST as pdf } from "@/app/api/export/pdf/route";
 import { repository } from "@/db/repository";
 import { num } from "@/lib/format";
+import { defaultForecast, emptyPlan } from "@/lib/planning";
 import { computeSandbox } from "@/sandbox/compute";
 import { SANDBOX_PRESETS, SOLVED_OVERLAYS } from "@/sandbox/presets";
+import { sampleProposals } from "@/sandbox/proposals";
 import { presetIds } from "@/sandbox/types";
 import { sandboxReport } from "./sections";
 
@@ -41,7 +43,7 @@ it.each(presetIds)("exports the %s live projection to both formats with matching
   expect(xlsx.headers.get("Cache-Control")).toContain("no-store");
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(await xlsx.arrayBuffer());
-  expect(book.worksheets).toHaveLength(4);
+  expect(book.worksheets).toHaveLength(8);
   const [health, schedule, projects, loans] = book.worksheets;
   expect(health!.getCell("A6").value).toBe(scorecard.distressGrade);
   expect(schedule!.getCell("G22").value).toBe(survival.adjustedEndingCash);
@@ -56,11 +58,34 @@ it.each(presetIds)("exports the %s live projection to both formats with matching
   const file = await pdf(post(payload));
   expect(file.status).toBe(200);
   const { text, totalPages } = await extractText(new Uint8Array(await file.arrayBuffer()), { mergePages: true });
-  expect(totalPages).toBe(4);
+  expect(totalPages).toBeGreaterThanOrEqual(8);
   for (const value of [workspace.company.name, scenarioName, "CURED", "Beyond 13 weeks",
     num(survival.adjustedEndingCash), num(portfolio.freedCashFromExits), num(debt.after.totalDebt)]) {
     expect(text.replace(/\s+/g, " ")).toContain(value);
   }
+}, 20000);
+
+it("prints the visitor's investment plan and forecast in both formats, exactly as the preview shows them", async () => {
+  const preset = SANDBOX_PRESETS["sample-ev"];
+  const computed = computeSandbox(preset, {
+    ...SOLVED_OVERLAYS["sample-ev"], capitalPlan: { ...emptyPlan, minimumCashReserve: "5", proposals: [...sampleProposals] },
+    forecast: { ...defaultForecast, horizon: 26, debtBasis: "restructured", planWeek: "2025-04-01" },
+  });
+  const report = sandboxReport(computed, "Board proposal");
+  expect(report.sections[1]!).toMatchObject({ title: "26-Week Survival Plan", sheet: "02_26Wk_Survival" });
+  expect(report.sections[1]!.tables[0]!.rows).toHaveLength(26);
+  const payload = { workspace: computed.workspace, computed, scenarioName: "Board proposal" };
+  const [xlsx, file] = await Promise.all([excel(post(payload)), pdf(post(payload))]);
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(await xlsx.arrayBuffer());
+  expect(book.worksheets.map(sheet => sheet.name)).toEqual(report.sections.map(section => section.sheet));
+  const { text } = await extractText(new Uint8Array(await file.arrayBuffer()), { mergePages: true });
+  for (const { name } of sampleProposals) {
+    expect(JSON.stringify(book.worksheets[2]!.getSheetValues())).toContain(name);
+    expect(text.replace(/\s+/g, " ")).toContain(name);
+  }
+  for (const heading of ["Executive Summary", "Historical Performance", "Top Risks & Root Causes", "30 / 60 / 90-Day Action Plan", "Source Documents",
+    "Proposal to each lender", "New project allocation", "Recommended strategy", "Assumptions and limitations"]) expect(text).toContain(heading);
 }, 20000);
 
 it("recomputes custom controls from the trusted preset, ignoring posted names and totals", async () => {

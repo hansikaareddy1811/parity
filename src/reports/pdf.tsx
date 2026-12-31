@@ -1,4 +1,5 @@
-import { Document, Page, Path, Rect, StyleSheet, Svg, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import { Document, Font, Page, Path, Rect, StyleSheet, Svg, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import { Fragment } from "react";
 import { display, type Cell, type Dossier, type Table } from "./dossier";
 import { family, loadDevanagari, supportsGlyph } from "./devanagari";
 
@@ -23,6 +24,7 @@ const styles = StyleSheet.create({
   label: { fontFamily: "Helvetica-Bold", fontSize: 10, marginBottom: 6, marginTop: 15 },
   row: { display: "flex", flexDirection: "row", borderBottom: "0.45 solid #DACBB5" },
   cell: { paddingHorizontal: 4, paddingVertical: 6, fontSize: 9, lineHeight: 1.22 },
+  dense: { paddingVertical: 4.4 },
   heading: { fontFamily: "Helvetica-Bold", fontSize: 8, color: muted },
   source: { color: muted, fontSize: 8.5, lineHeight: 1.4, marginTop: 14 },
   footer: {
@@ -35,6 +37,9 @@ function paperText(value: string) {
   // Keep signs and currency explicit in the PDF standard fonts.
   return value.replace(/[−–]/g, "-").replaceAll("₹", "INR ").replace(/[\r\n\t]+/g, " ");
 }
+
+// Break only where a long word was marked. Prose keeps whole words instead of the default English hyphenation.
+Font.registerHyphenationCallback(word => word.split("\u00ad"));
 
 const needsFont = /[^\u0000-\u00ff–—‘’“”•…€]/u;
 
@@ -71,28 +76,31 @@ function content(cell: Cell) {
     ? value.replace(/(\S{13})(?=\S)/g, "$1\u00ad") : value;
 }
 
-function Ledger({ table }: { table: Table }) {
+function Ledger({ table, dense, last }: { table: Table; dense: boolean; last: boolean }) {
+  const cell = dense ? [styles.cell, styles.dense] : [styles.cell];
+  // The source line follows the last table. Keep part of that table with it, so the line never stands alone.
+  const tail = last ? 42 : 0;
   return (
-    <View>
+    <View minPresenceAhead={tail}>
       <View fixed wrap={false}>
         <Text style={styles.label}>{table.title}</Text>
         <View style={[styles.row, { backgroundColor: "#F4EFE6" }]}>
           {table.columns.map(([label, width], index) => (
-            <Text key={label} style={[styles.cell, styles.heading, {
-              width: width + "%", textAlign: table.rows[0]?.[index]?.format === "text" ? "left" : "right",
+            <Text key={label} style={[...cell, styles.heading, {
+              width: width + "%", textAlign: !table.rows.length || table.rows[0]?.[index]?.format === "text" ? "left" : "right",
             }]}>{label}</Text>
           ))}
         </View>
       </View>
       {table.rows.map((row, i) => (
-        <View key={i} style={styles.row} wrap={false}>
+        <View key={i} style={styles.row} wrap={false} minPresenceAhead={i === table.rows.length - 1 ? tail : 0}>
           {row.map((item, index) => {
             const numeric = item.format !== "text";
             const width = table.columns[index]![1];
             const value = content(item);
             const size = numeric ? Math.min(9, (width * 5.2 - 8) / (Math.max(value.length, 1) * 0.6)) : 9;
             return (
-              <Text key={index} style={[styles.cell, {
+              <Text key={index} style={[...cell, {
                 width: width + "%", color: item.tone ? signal[item.tone] : ink,
                 textAlign: numeric ? "right" : "left", fontSize: size,
                 fontFamily: numeric ? "Courier" : item.tone ? "Helvetica-Bold" : "Helvetica",
@@ -137,7 +145,13 @@ export async function renderPdf(report: Dossier) {
             </View>
             <Text style={styles.note}>{typeset(paperText(section.note))}</Text>
           </View>
-          {section.tables.map((table) => <Ledger key={table.title} table={table} />)}
+          {section.tables.map((table, index) => <Fragment key={table.title}>
+            {/* Start a table on the next page when its first rows would not fit under the heading. */}
+            <View minPresenceAhead={92} />
+            <Ledger table={table} last={index === section.tables.length - 1}
+            // Tighter rows keep a typical loan book and its covenants on one page.
+            dense={section.tables.reduce((count, item) => count + item.rows.length, 0) >= 14} />
+          </Fragment>)}
           <Text style={styles.source}>Source   /   {typeset(paperText(section.source))}</Text>
           <View fixed style={styles.footer}>
             <Text style={styles.code}>REVISION   /   {report.revision}</Text>

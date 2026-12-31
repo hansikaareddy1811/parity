@@ -148,3 +148,97 @@ it("retries a failed PDF mapping from retained local text, then verifies only a 
     fileName: "statement.pdf", corrected: true, location: "PDF page 2, line 1",
   });
 });
+
+const lines = ["Consolidated Balance Sheet (₹ in lakhs)", "Particulars  FY25  FY24", "Inventories  1,250.00  1,100.00", "Total assets  9,000.00  8,000.00"];
+const blankPage = () => renderToBuffer(createElement(Document, {}, createElement(Page, {}, createElement(Text, {}, ""))));
+function submit(bytes: Uint8Array, values: Record<string, string>, headers: Record<string, string> = {}) {
+  const body = new FormData();
+  for (const [key, value] of Object.entries({ companyId, provider: "ollama", ...values })) body.set(key, value);
+  body.set("file", new File([Uint8Array.from(bytes)], "scan.pdf", { type: "application/pdf" }));
+  return POST(new Request(endpoint, { method: "POST", body, headers }));
+}
+
+it("asks the browser to read weak pages before any text reaches a model, then maps the visual reading", async () => {
+  const repo = await setup();
+  const file = await blankPage();
+  const first = await submit(file, { staged: "1" });
+  expect(await first.json()).toEqual({ extractionStatus: "needs_reading", weakPages: [1], pageCount: 1 });
+  const broken = await submit(new TextEncoder().encode("%PDF-1.7 truncated"), { staged: "1" });
+  expect(await broken.json()).toEqual({ extractionStatus: "needs_reading", weakPages: null, pageCount: null });
+  expect(generate).not.toHaveBeenCalled();
+  expect((await repo.getIntake(companyId))!.queue).toHaveLength(0);
+  expect((await submit(file, { reading: "{}" })).status).toBe(400);
+
+  const cite = (printed: string, line: number) => ({ printed, sourceExcerpt: printed, page: 1, line, confidence: "high" });
+  const record = (year: string, inventory: string, totalAssets: string) => ({ kind: "balance_sheet", fields: {
+    unit: cite("₹ in lakhs", 1), scope: cite("Consolidated", 1), periodLabel: cite(year, 2), periodStart: null, periodEnd: null,
+    cashAndEquivalents: null, currentAssets: null, currentLiabilities: null, inventory: cite(inventory, 3), accountsReceivable: null,
+    accountsPayable: null, totalAssets: cite(totalAssets, 4), totalDebt: null, totalEquity: null,
+  } });
+  generate.mockResolvedValueOnce({ object: { is_verified: false, records: [record("FY25", "1,250.00", "9,000.00"), record("FY24", "1,100.00", "8,000.00")] } });
+  const read = await submit(file, { reading: JSON.stringify({ pageCount: 1, pages: [{ page: 1, method: "ocr", text: lines.join("\n") }] }) });
+  expect(read.status).toBe(200);
+  const intake = (await repo.getIntake(companyId))!;
+  const [doc] = intake.queue;
+  expect(doc).toMatchObject({ isPdf: true, methods: ["ocr"], unreadablePages: [] });
+  expect(doc!.rows.map(row => [row.fields.periodLabel!.value, row.excluded === true])).toEqual([["FY25", false], ["FY24", true]]);
+  expect(await repo.getOriginal(companyId, doc!.id)).toMatchObject({ fileName: "scan.pdf", bytes: new Uint8Array(file) });
+  expect(await repo.getOriginal(randomUUID(), doc!.id)).toBeNull();
+
+  // Correct the unit, complete the current year and leave the prior year out.
+  const [current, prior] = doc!.rows;
+  const edits = Object.entries({
+    periodStart: "2024-04-01", periodEnd: "2025-03-31", cashAndEquivalents: "10", currentAssets: "500", currentLiabilities: "400",
+    totalDebt: "300", totalEquity: "200",
+  }).map(([field, value]) => ({ rowId: current!.id, field, value }));
+  const before = (await repo.getVerifiedProfile(companyId))!.financialStatements;
+  const review = { documentId: doc!.id, revision: doc!.revision, baseline: intake.baseline, edits, confirm: true };
+  expect(await reviewDocument(companyId, { ...review, excluded: [current!.id, prior!.id] })).toMatchObject({ ok: false, error: expect.stringMatching(/at least one record/) });
+  expect(await reviewDocument(companyId, { ...review, units: [{ rowId: current!.id, unit: "Millions" }], excluded: [prior!.id] })).toEqual({ ok: true });
+  const profile = (await repo.getVerifiedProfile(companyId))!;
+  const balance = profile.financialStatements.find(row => row.statementType === "balance_sheet")!;
+  expect(balance).toMatchObject({ inventory: "125.00", totalAssets: "900.00", periodLabel: "FY25" });
+  expect(profile.financialStatements).toHaveLength(before.length);
+  const { sources } = (await repo.getWorkspace(companyId))!;
+  expect(sources[balance.id]).toMatchObject({ inventory: { corrected: false, location: "PDF page 1, line 3" }, totalDebt: { corrected: true } });
+});
+
+it("stages empty statements for manual entry with no key and refuses standalone figures until the scope is switched", async () => {
+  const repo = await setup();
+  vi.stubEnv("NODE_ENV", "production");
+  expect((await submit(await blankPage(), { manual: "1" })).status).toBe(200);
+  expect(generate).not.toHaveBeenCalled();
+  const intake = (await repo.getIntake(companyId))!;
+  const [doc] = intake.queue;
+  const [, income] = doc!.rows;
+  const excluded = doc!.rows.filter(row => row !== income).map(row => row.id);
+  const values = { periodLabel: "FY25", periodStart: "2024-04-01", periodEnd: "2025-03-31", scope: "standalone",
+    revenue: "90", costOfGoodsSold: "50", ebitda: "12", netIncome: "-3", interestExpense: "4" };
+  const review = (scope: string) => reviewDocument(companyId, {
+    documentId: doc!.id, revision: doc!.revision, baseline: intake.baseline, confirm: true, excluded,
+    edits: Object.entries({ ...values, scope }).map(([field, value]) => ({ rowId: income!.id, field, value })),
+  });
+  expect(await review("standalone")).toEqual({ ok: false, error: expect.stringMatching(/Check Scope.*consolidated/) });
+  expect(await review("consolidated")).toEqual({ ok: true });
+});
+
+it("lets a file that failed before be read again under the same record, with its figures entered by hand", async () => {
+  const repo = await setup();
+  const file = await blankPage();
+  expect((await submit(file, {})).status).toBe(422);
+  const [failed] = (await repo.getIntake(companyId))!.queue;
+  expect(failed).toMatchObject({ canRetry: false, error: expect.stringMatching(/No readable text/) });
+  generate.mockRejectedValueOnce(new Error("offline"));
+  expect((await submit(file, { reading: JSON.stringify({ pageCount: 1, pages: [{ page: 1, method: "ocr", text: lines.join("\n") }] }) })).status).toBe(422);
+  const [unmapped] = (await repo.getIntake(companyId))!.queue;
+  expect(unmapped).toMatchObject({ id: failed!.id, canRetry: true, methods: ["ocr"] });
+  const manual = await POST(new Request(endpoint, {
+    method: "POST", headers: { "Content-Type": "application/json", "content-length": "200" },
+    body: JSON.stringify({ documentId: unmapped!.id, revision: unmapped!.revision, provider: "local", companyId, manual: true }),
+  }));
+  expect(manual.status).toBe(200);
+  const { queue } = (await repo.getIntake(companyId))!;
+  expect(queue).toHaveLength(1);
+  expect(queue[0]!.rows.map(row => [row.kind, row.excluded])).toEqual([["balance_sheet", true], ["income_statement", true], ["cash_flow", true]]);
+  expect((await submit(file, { manual: "1" })).status).toBe(409);
+});

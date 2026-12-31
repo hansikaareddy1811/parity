@@ -43,7 +43,9 @@ In **Radar**, the bronze line marks the healthy threshold for each pillar. Selec
 1. Open **Survival** and find the week the cash curve crosses zero.
 2. Select **Simulate Turnaround** in the sidebar. Compare the two curves.
 3. Open **Capital** to see which projects the plan exits. In **Debt Lab**, switch **Apply freed cash** off and back on to see what those exits contribute.
-4. Select **View Board Dossier** to download the plan as a PDF or explore the figures in Excel.
+4. In **Capital**, select **Add sample proposals** to see which new investments fit the budget, cash reserve and risk limit.
+5. In **Debt Lab**, open a lender to test a moratorium, a prepayment or a balloon. The comparison shows the monthly relief beside the lifetime cost.
+6. Select **View Board Dossier** to download the plan as a PDF or explore the figures in Excel.
 
 | Sample EV · FY25 | Starting forecast | Simulated plan |
 | :--- | ---: | ---: |
@@ -58,7 +60,7 @@ The plan frees up **₹100 crore** in working capital. A separate **₹109.50 cr
 
 ## Use your own data
 
-Once private workspaces are configured, sign up and open **Data Hub** to create a company. Import statements from PDF and loan or project ledgers from Excel or CSV. Review the figures, correct any errors and confirm them before they enter the financial profile.
+Once private workspaces are configured, sign up and open **Data Hub** to create a company. Import statements from PDF and loan or project ledgers from Excel or CSV. Review the figures, correct any errors and confirm them before they enter the financial profile. Loan covenants can come from the ledger template or be typed in Data Hub or Debt Lab.
 
 <details>
 <summary><strong>Set up private workspaces</strong></summary>
@@ -71,7 +73,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 - **Local development** — Leave `DATABASE_URL` empty. Parity keeps company records and local sign-ins under `.data/`.
 - **Neon PostgreSQL** — Set `DATABASE_URL` and run `npm run db:push` to create the tables. See the [deployment guide](docs/architecture.md#vercel-configuration) for hosted accounts.
-- **Document extraction** — Open **AI Key (BYOK)** to test and save a personal key or configure a [server provider](docs/architecture.md#provider-configuration). PDF mapping sends selected text to that provider. Clear your key on a shared device. Excel and CSV templates work without a model.
+- **Document extraction** — Open **AI Key (BYOK)** to test and save a personal key or configure a [server provider](docs/architecture.md#provider-configuration). PDF mapping sends selected text to that provider. Scanned pages are sent as images only after you choose to read them, and need a vision model such as Gemini or OpenAI. Clear your key on a shared device. Excel and CSV templates work without a model.
 
 Restart the app after changing the settings. Keep `.env.local` and `.data/` private.
 
@@ -87,6 +89,7 @@ Parity uses **Next.js** and **TypeScript**. The [financial engine](src/engine) u
 ```sh
 npm test              # Unit tests
 npm run test:coverage # Financial engine coverage
+npm run test:benchmark # Messy documents and turnaround plans, end to end
 npm run typecheck     # TypeScript
 npm run build         # Production build
 ```

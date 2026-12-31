@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { ReviewError, type ReviewDocument } from "../lib/drafts";
 import {
-  applyReview, editCompany, queueItem, reviewInput, stage, verifiedSources,
-  type ImportFile, type ImportResult, type ForecastInput, type ProfileInput, type ReviewInput, type Sources,
+  applyReview, audit, editCompany, editCovenants, explainDebt, queueItem, reviewInput, stage, verifiedSources, verifiedStatements,
+  type ImportFile, type ImportResult, type ForecastInput, type ProfileInput, type ReconciliationInput, type ReviewInput, type Sources,
 } from "./review";
+import type { CovenantLimits } from "../lib/covenants";
+import { planRecord, turnaroundRecord, type CapitalPlan, type TurnaroundPlan } from "../lib/planning";
 import { env } from "../lib/env";
 import { createNeonStore, insertNeonCompany, listNeonCompanies, replaceNeonDemo } from "./neon-store";
 import { createLocalStore } from "./local-store";
@@ -21,20 +23,30 @@ export interface VerifiedProfile {
   covenants: Covenant[];
 }
 
+export type ConfirmedDocument = { id: string; fileName: string; verifiedAt: string | null };
+export type SavedAssumptions = Pick<Scenario, "id" | "name" | "createdAt" | "assumptionsJson">;
+
 export interface WorkspaceSnapshot {
   profile: VerifiedProfile;
   sources: Sources;
   lastConfirmation?: string;
   companies: Pick<Company, "id" | "slug" | "name" | "isDemo">[];
-  scenarios: Pick<Scenario, "id" | "name" | "createdAt" | "assumptionsJson">[];
+  /** Confirmed uploads, oldest first. */
+  documents: ConfirmedDocument[];
+  scenarios: SavedAssumptions[];
 }
+
+/** Recompute a plan's results inside the write lock, from the records and saved scenarios as they stand. */
+type DerivePlan<Plan> = (current: VerifiedProfile, scenarios: SavedAssumptions[]) => { plan: Plan; impact: Record<string, unknown> };
 
 export interface CompanyRepository {
   getIntake(idOrSlug: string): Promise<Intake | null>;
   confirmForecast(companyId: string, input: ForecastInput, validate: (profile: VerifiedProfile) => boolean): Promise<void>;
+  reconcileDebt(companyId: string, input: ReconciliationInput): Promise<void>;
   editProfile(companyId: string, baseline: string, data: ProfileInput): Promise<void>;
   importDocument(companyId: string, file: ImportFile, result: ImportResult): Promise<string>;
   getMappingEvidence(companyId: string, documentId: string, revision: number): Promise<unknown>;
+  getOriginal(companyId: string, documentId: string): Promise<{ fileName: string; bytes: Uint8Array } | null>;
   retryMapping(companyId: string, documentId: string, revision: number, result: ImportResult): Promise<void>;
   review(companyId: string, input: ReviewInput, validate: (profile: VerifiedProfile) => boolean): Promise<void>;
   getVerifiedProfile(idOrSlug: string): Promise<VerifiedProfile | null>;
@@ -46,6 +58,11 @@ export interface CompanyRepository {
     companyId: string,
     derive: (current: VerifiedProfile) => Pick<Scenario, "name" | "assumptionsJson" | "computedImpactJson">,
   ): Promise<void>;
+  saveCovenants(companyId: string, loanId: string, expected: CovenantLimits, next: CovenantLimits): Promise<void>;
+  /** Replace the company's one saved allocation plan. The revision rejects a save from a stale page. */
+  savePlan(companyId: string, revision: number, derive: DerivePlan<CapitalPlan>): Promise<void>;
+  /** Replace the company's one saved turnaround plan, under the same revision check. */
+  saveTurnaround(companyId: string, revision: number, derive: DerivePlan<TurnaroundPlan>): Promise<void>;
   replaceDemo(fixture: DatabaseRows): Promise<void>;
 }
 
@@ -85,7 +102,6 @@ export interface Intake {
   company: Company;
   baseline: string;
   queue: ReviewDocument[];
-  needsForecast?: boolean;
   history: Pick<UploadedDocument, "id" | "fileName" | "createdAt">[];
   loans: Pick<Loan, "lenderName" | "principalOutstanding" | "maturityDate">[];
 }
@@ -109,7 +125,33 @@ function failedDocument(db: DatabaseRows, companyId: string, id: string, version
   return doc;
 }
 
+const planKinds = {
+  capital_plan: { record: planRecord, name: "Capital allocation plan", field: "capitalPlan" },
+  turnaround_plan: { record: turnaroundRecord, name: "Turnaround plan", field: "turnaroundPlan" },
+} as const;
+
 export function createLocalRepository(store = createLocalStore()): CompanyRepository {
+  // Each company keeps one row for each kind of plan. A stale page cannot replace a newer revision.
+  async function replacePlan<Plan>(kind: keyof typeof planKinds, companyId: string, revision: number, derive: DerivePlan<Plan>) {
+    const { record, name, field } = planKinds[kind];
+    await store.update(db => {
+      const profile = verifiedProfile(db, companyId);
+      if (profile?.company.id !== companyId) throw new ReviewError("Company unavailable.");
+      const scenarios = db.scenarios.filter(item => item.companyId === companyId);
+      const row = scenarios.find(item => record.safeParse(item.assumptionsJson).success);
+      const previous = record.safeParse(row?.assumptionsJson).data;
+      if ((previous?.revision ?? 0) !== revision) throw new ReviewError("The saved plan changed. Reload before saving.");
+      const { plan, impact } = derive(profile, scenarios);
+      const next = {
+        assumptionsJson: { kind, revision: revision + 1, savedAt: new Date().toISOString(), plan },
+        computedImpactJson: impact,
+      };
+      const id = row?.id ?? randomUUID();
+      if (row) Object.assign(row, next);
+      else db.scenarios.push({ ...next, id, companyId, name, createdAt: new Date().toISOString() });
+      audit(db, companyId, "scenarios", id, field, previous?.plan ?? null, plan);
+    });
+  }
   return {
     async getIntake(idOrSlug) {
       const db = await store.read();
@@ -117,7 +159,7 @@ export function createLocalRepository(store = createLocalStore()): CompanyReposi
       if (!profile) return null;
       const docs = db.uploadedDocuments.filter(d => d.companyId === profile.company.id).reverse();
       return {
-        company: profile.company, baseline: revision(profile), needsForecast: !profile.survivalProfile,
+        company: profile.company, baseline: revision(profile),
         loans: profile.loans.map(({ lenderName, maturityDate, principalOutstanding }) =>
           ({ lenderName, maturityDate, principalOutstanding })),
         queue: docs.filter(d => d.rawExtractedJson?.revision && ["needs_review", "failed"].includes(d.extractionStatus))
@@ -129,13 +171,16 @@ export function createLocalRepository(store = createLocalStore()): CompanyReposi
     async confirmForecast(companyId, input, validate) {
       await store.update(db => {
         const profile = lockedProfile(db, companyId, input.baseline);
-        const balance = profile.financialStatements.filter(s => s.statementType === "balance_sheet")
-          .sort((a, b) => String(b.lineItemsJson?.periodEnd).localeCompare(String(a.lineItemsJson?.periodEnd)))[0];
+        const [balance] = verifiedStatements(db, companyId, "balance_sheet");
         const end = balance?.lineItemsJson?.periodEnd;
-        if (profile.survivalProfile || balance?.cashAndEquivalents == null || typeof end !== "string") {
+        if (balance?.cashAndEquivalents == null || typeof end !== "string") {
           throw new ReviewError("Confirm a balance sheet with closing cash first.");
         }
-        const id = randomUUID();
+        const previous = profile.survivalProfile;
+        if (previous && previous.weeklyScheduleJson[0]!.weekStart > end) {
+          throw new ReviewError("The cash schedule already covers this reporting period.");
+        }
+        const id = previous?.id ?? randomUUID();
         const { receivablesDays, inventoryDays, payablesDays } = input;
         const schedule = {
           id, companyId, startingCash: balance.cashAndEquivalents, receivablesDays, inventoryDays, payablesDays,
@@ -145,14 +190,22 @@ export function createLocalRepository(store = createLocalStore()): CompanyReposi
             return { ...week, week: i + 1, weekStart: date.toISOString().slice(0, 10) };
           }),
         };
-        db.survivalProfiles.push(schedule);
+        db.survivalProfiles = [...db.survivalProfiles.filter(row => row.id !== id), schedule];
         if (!validate(verifiedProfile(db, companyId)!)) {
-          throw new ReviewError("Confirm all three statements for the same period and reconcile the loan ledger first.");
+          throw new ReviewError("Confirm the balance sheet for the current reporting period first.");
         }
-        db.auditLogs.push({
-          id: randomUUID(), companyId, recordId: id, tableName: "survivalProfiles", fieldName: "initialSchedule",
-          oldValue: null, newValue: schedule, actor: "user_edit", createdAt: new Date().toISOString(),
-        });
+        audit(db, companyId, "survivalProfiles", id, previous ? "renewedSchedule" : "initialSchedule", previous, schedule);
+        // Cite the balance sheet that supplied opening cash, replacing any earlier period's source.
+        const origin = db.uploadedDocuments.find(doc => doc.companyId === companyId && doc.id === balance.lineItemsJson?.documentId);
+        const refs = origin?.rawExtractedJson?.sources as Sources | undefined;
+        const cash = refs?.[balance.id]?.cashAndEquivalents;
+        if (refs && cash) refs[id] = { startingCash: cash };
+      });
+    },
+    async reconcileDebt(companyId, input) {
+      await store.update(db => {
+        lockedProfile(db, companyId, input.baseline);
+        explainDebt(db, companyId, input);
       });
     },
     async editProfile(companyId, baseline, data) {
@@ -161,12 +214,17 @@ export function createLocalRepository(store = createLocalStore()): CompanyReposi
     async importDocument(companyId, file, result) {
       const bytes = Uint8Array.from(file.bytes);
       const digest = createHash("sha256").update(bytes).digest("hex");
-      const id = randomUUID();
+      let id: string = randomUUID();
       const replay = await store.update(db => {
         if (!db.companies.some(c => c.id === companyId)) throw new ReviewError("Company unavailable.");
-        if (db.uploadedDocuments.some(d => d.companyId === companyId && d.rawExtractedJson?.digest === digest)) {
-          return "verify-original";
+        const existing = db.uploadedDocuments.find(d => d.companyId === companyId && d.rawExtractedJson?.digest === digest);
+        if (existing?.extractionStatus === "failed") {
+          // Nothing was staged from a failed file. Let the same scan be read again another way.
+          stage(db, existing, result, digest);
+          id = existing.id;
+          return;
         }
+        if (existing) return "verify-original";
         const document: UploadedDocument = {
           id, companyId, docType: file.format, fileName: file.fileName,
           fileUrl: "local://uploads/" + companyId + "/" + digest, createdAt: new Date().toISOString(),
@@ -181,6 +239,13 @@ export function createLocalRepository(store = createLocalStore()): CompanyReposi
           : "This file is already in Data Hub. Review the existing import or upload a revised file.");
       }
       return id;
+    },
+    async getOriginal(companyId, documentId) {
+      const db = await store.read();
+      const doc = db.uploadedDocuments.find(d => d.id === documentId && d.companyId === companyId && d.docType === "pdf");
+      if (!doc) return null;
+      const bytes = await store.readOriginal({ company: companyId, documentId, digest: String(doc.rawExtractedJson?.digest) });
+      return bytes && { fileName: doc.fileName, bytes };
     },
     async getMappingEvidence(companyId, id, version) {
       return failedDocument(await store.read(), companyId, id, version).rawExtractedJson!.evidence;
@@ -197,7 +262,7 @@ export function createLocalRepository(store = createLocalStore()): CompanyReposi
         lockedProfile(db, companyId, input.baseline);
         applyReview(db, companyId, input);
         if (input.confirm && !validate(verifiedProfile(db, companyId)!)) {
-          throw new ReviewError("Check the matching consolidated period, loan total and maturity dates. The verified profile is unchanged.");
+          throw new ReviewError("Check the matching consolidated period and maturity dates. The verified profile is unchanged.");
         }
       });
     },
@@ -213,6 +278,8 @@ export function createLocalRepository(store = createLocalStore()): CompanyReposi
       return {
         profile,
         sources: verifiedSources(documents),
+        documents: documents.map(({ id, fileName, rawExtractedJson }) =>
+          ({ id, fileName, verifiedAt: typeof rawExtractedJson?.verifiedAt === "string" ? rawExtractedJson.verifiedAt : null })),
         lastConfirmation: documents.map(d => String(d.rawExtractedJson?.verifiedAt ?? "")).sort().at(-1),
         companies: db.companies.map(({ id, slug, name, isDemo }) => ({ id, slug, name, isDemo })),
         scenarios: db.scenarios
@@ -248,6 +315,13 @@ export function createLocalRepository(store = createLocalStore()): CompanyReposi
         });
       });
     },
+
+    async saveCovenants(companyId, loanId, expected, next) {
+      await store.update(db => editCovenants(db, companyId, loanId, expected, next));
+    },
+
+    savePlan: (companyId, revision, derive) => replacePlan("capital_plan", companyId, revision, derive),
+    saveTurnaround: (companyId, revision, derive) => replacePlan("turnaround_plan", companyId, revision, derive),
 
     async replaceDemo(fixture) {
       const seed = validateDatabase(fixture);
@@ -314,6 +388,10 @@ function localScope(store: Store, owner: string, companyId: string): Store {
   }
   return {
     async read() { return select(await store.read()); },
+    async readOriginal(original) {
+      if (original.company !== companyId) throw new ReviewError("Company unavailable.");
+      return store.readOriginal(original);
+    },
     update(change, original) {
       return store.update(db => {
         if (original && original.company !== companyId) throw new ReviewError("Company unavailable.");
@@ -339,5 +417,5 @@ export function repositoryFor(owner: string, companyId: string): PrivateReposito
 // The unscoped repository exists for CLI seeding and isolated local fixtures only.
 const unavailable = async (): Promise<never> => { throw new Error("A scoped company is required."); };
 export const repository: CompanyRepository = env.DATABASE_URL
-  ? { ...createLocalRepository({ read: unavailable, update: unavailable }), replaceDemo: replaceNeonDemo }
+  ? { ...createLocalRepository({ read: unavailable, update: unavailable, readOriginal: unavailable }), replaceDemo: replaceNeonDemo }
   : createLocalRepository();

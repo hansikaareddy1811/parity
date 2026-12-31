@@ -1,4 +1,5 @@
 // Start the production app on localhost:3000 first, then run node tests/browser/sandbox.mjs.
+// Set PARITY_URL to test a server on another address.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -6,7 +7,7 @@ import ExcelJS from "exceljs";
 import { chromium } from "playwright-core";
 import { extractText } from "unpdf";
 
-const baseURL = "http://localhost:3000";
+const baseURL = process.env.PARITY_URL || "http://localhost:3000";
 const cases = [
   { id: "sample-ev", company: "Sample EV & Solar Co.", grade: "F", week: 9, debt: 1300,
     projected: "D", after: 1190.50, closing: 86.20, exits: 109.50 },
@@ -136,13 +137,13 @@ async function dossier(page, preset) {
   await page.locator("main").getByText(preset.company, { exact: false }).first().waitFor();
   const bytes = await download(page, "Download PDF", "pdf");
   const { totalPages, text } = await extractText(Uint8Array.from(bytes), { mergePages: true });
-  assert.equal(totalPages, 4);
+  assert.ok(totalPages >= 8, "Expected at least one page for each section");
   for (const value of [preset.company, "Beyond 13 weeks", "CURED", amount(preset.after), amount(preset.closing), amount(preset.exits)]) {
     assert.ok(text.replace(/\s+/g, " ").includes(value), "Missing PDF value " + value);
   }
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(await download(page, "Export Excel", "excel"));
-  assert.equal(book.worksheets.length, 4);
+  assert.equal(book.worksheets.length, 8);
   const [health, survival, projects, debt] = book.worksheets;
   assert.ok(health.getCell("A3").text.includes(preset.company));
   assert.equal(health.getCell("A6").value, preset.projected);
@@ -216,6 +217,35 @@ async function exercise(page, other, preset) {
   await page.waitForURL("**/radar");
 }
 
+async function conversation(page) {
+  const trends = page.locator("#trends");
+  assert.deepEqual((await trends.locator("thead th").allInnerTexts()).slice(1, 4), ["FY23", "FY24", "FY25"]);
+  assert.equal(await trends.locator("[data-pattern]").count(), 4);
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog");
+  const ask = async question => {
+    await dialog.getByLabel("Question for Co-Pilot").fill(question);
+    await page.keyboard.press("Enter");
+    await dialog.locator('[role=log][aria-busy=false]').waitFor();
+    return dialog.locator("article").last().innerText();
+  };
+  await ask("Which loan is causing the most pressure?");
+  assert.match(await ask("What if we extend that loan by 24 months?"), /Western Mobility Finance/);
+  await dialog.getByRole("button", { name: /Apply these terms in 04 DEBT LAB/ }).click();
+  await page.waitForURL("**/debt");
+  assert.equal(await page.getByRole("slider", { name: "Tenure extension", exact: true }).getAttribute("aria-valuenow"), "24");
+  await page.keyboard.press("Control+k");
+  assert.equal(await dialog.locator("article").count(), 4, "Applying terms must keep the conversation");
+  await dialog.getByText("Before your latest control changes").first().waitFor();
+  assert.match(await ask("Compare that with selling an underperforming project"), /Exit Urban Charging Hubs/);
+  await dialog.getByRole("link", { name: "Loan Ledger", exact: true }).last().click();
+  await page.waitForURL("**/debt#debt-ledger");
+  await button(rail(page), "Reset").click();
+  await page.locator('.rail a[href="/radar"]').click();
+  await page.waitForURL("**/radar");
+  console.log("PASS historical trends, follow-up questions and Debt Lab handoff");
+}
+
 async function mobile(page) {
   await page.setViewportSize({ width: 390, height: 844 });
   await button(page, "Dark mode").click();
@@ -258,6 +288,7 @@ try {
   await checkStatus(page, cases[0], false);
   await choose(page, cases[1]);
   await checkStatus(page, cases[1], true);
+  await conversation(other);
   await mobile(other);
   assert.deepEqual(errors, []);
 } finally {

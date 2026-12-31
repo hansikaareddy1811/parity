@@ -99,5 +99,15 @@ export function createLocalStore(file = defaultFile) {
     }
   }
 
-  return { read, update };
+  async function readOriginal({ company, digest }: Omit<Original, "bytes"> & { documentId: string }): Promise<Uint8Array | null> {
+    if (!/^[a-f0-9]{64}$/.test(digest) || !/^[\w-]+$/.test(company)) return null;
+    try {
+      return new Uint8Array(await readFile(/* turbopackIgnore: true */ join(dirname(file), "uploads", company, digest)));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw error;
+    }
+  }
+
+  return { read, update, readOriginal };
 }

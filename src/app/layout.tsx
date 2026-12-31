@@ -6,6 +6,7 @@ import { IntroReveal } from "@/components/pilot/IntroReveal";
 import { PanelFrame } from "@/components/pilot/PanelFrame";
 import { getAccount } from "@/lib/session";
 import { simulateSurvival } from "@/engine/survival";
+import { noStress } from "@/lib/planning";
 import { activeCompanyKey, getPanelData } from "@/lib/workspace";
 import "@/lib/env";
 import "./globals.css";
@@ -23,9 +24,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const [data, account, selected] = await Promise.all([getPanelData(), getAccount(), activeCompanyKey()]);
   const companyId = data?.company.id ?? account?.companies.find(c => c.id === selected)?.id;
   const dark = (await cookies()).get("helios-theme")?.value === "dark";
-  const dayZero = data ? simulateSurvival(data.survival, {
-    revenueDropPct: 0, arDelayDays: 0, arTightenDays: 0, inventoryCutDays: 0, apStretchDays: 0,
-  }).dayZeroWeek : null;
+  // Undefined means there is no current schedule. Null means the schedule never runs short.
+  const dayZero = data?.survival ? simulateSurvival(data.survival, noStress).dayZeroWeek : undefined;
   const alerts = data?.flags.filter((flag) => flag.severity === "critical").map((flag) => flag.targetModule) ?? [];
   const nav = { alerts, demo: data?.company.isDemo ?? false, email: account?.viewer.email };
   return (
@@ -33,8 +33,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <IntroReveal />
         <PanelFrame userId={account?.viewer.id} key={companyId} dark={dark} nav={nav} companyId={companyId}
-          revision={data?.lastConfirmation} companies={account?.companies ?? []} dayZero={dayZero}
-          grade={data?.scorecard.distressGrade} debt={data?.statement.totalDebt ?? null}>
+          verified={Boolean(data?.completeness.completed)}
+          revision={[data?.lastConfirmation, data?.debtPosition.governingDebt, data?.survival?.weeklyScheduleJson[0]?.weekStart, data?.turnaround.revision].join("|")}
+          companies={account?.companies ?? []} dayZero={dayZero} horizon={data?.survival?.weeklyScheduleJson.length}
+          grade={data?.scorecard.distressGrade ?? undefined} debt={data?.debtPosition.governingDebt ?? null}>
           {children}
         </PanelFrame>
       </body>

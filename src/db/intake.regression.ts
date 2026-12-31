@@ -10,7 +10,7 @@ import { extractDocument, mapPdf, MappingError, ParseError } from "@/ai/extract"
 import { readPdf } from "@/ai/pdf";
 import { gensolDemo } from "@/fixtures/gensol";
 import { ReviewError, rowKeys, type DraftRecord } from "@/lib/drafts";
-import { prepareWorkspace } from "@/lib/workspace";
+import { prepareProfile, prepareWorkspace } from "@/lib/workspace";
 import { createLocalStore } from "./local-store";
 import { createLocalRepository, type VerifiedProfile } from "./repository";
 import type { ReviewInput } from "./review";
@@ -150,6 +150,24 @@ describe("PDF evidence alignment", () => {
     await expect(mapPdf({ pages: ["Operating cash flow 0\n".repeat(5000)], unreadablePages: [] }))
       .rejects.toThrow(MappingError);
     expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("accepts printed opening and closing cash only from their own labels", async () => {
+    const lines = ["Cash and cash equivalents at the beginning of the year 27.50", "Cash and cash equivalents at the end of the year 18.50"];
+    const map = (opening: number, closing: number) => {
+      generate.mockResolvedValueOnce({ object: { is_verified: false, records: [{ kind: "cash_flow", fields: {
+        unit: cited("INR crore", 1, 1), periodLabel: cited("FY25", 1, 1), periodStart: null, periodEnd: null,
+        scope: cited("Consolidated", 1, 1), operatingCashFlow: null, capex: null,
+        openingCash: cited("27.50", 2, opening), closingCash: cited("18.50", 2, closing),
+      } }] } });
+      return mapPdf({ pages: [cover, (opening === 1 ? lines : [...lines].reverse()).join("\n")], unreadablePages: [] });
+    };
+    expect((await map(1, 2)).records[0]?.fields).toMatchObject({ openingCash: { value: "27.50" }, closingCash: { value: "18.50" } });
+    generate.mockResolvedValueOnce({ object: { is_verified: false, records: [{ kind: "cash_flow", fields: {
+      unit: cited("INR crore", 1, 1), periodLabel: cited("FY25", 1, 1), periodStart: null, periodEnd: null,
+      scope: cited("Consolidated", 1, 1), operatingCashFlow: null, capex: null, closingCash: cited("27.50", 2, 1),
+    } }] } });
+    await expect(mapPdf({ pages: [cover, lines.join("\n")], unreadablePages: [] })).rejects.toThrow(MappingError);
   });
 
   it("rejects a valid value cited on the wrong page", async () => {
@@ -301,7 +319,7 @@ describe("Atomic review and period alignment", () => {
     expect(verified.loans).toHaveLength(5);
     expect(verified.loans.find(item => item.id === loan.id)?.principalOutstanding).toBe("100");
     expect(verified.covenants).toEqual(gensolDemo.covenants);
-    expect(prepareWorkspace(verified)?.statement.totalDebt).toBe("900.00");
+    expect(prepareProfile(verified).debtPosition).toMatchObject({ balanceSheetDebt: "1300.00", loanLedgerDebt: "900.00" });
   });
 
   it("commits competing confirmations only once and leaves the loser unverified", async () => {
@@ -317,7 +335,7 @@ describe("Atomic review and period alignment", () => {
     expect(pending[0]?.rows[0]?.isVerified).toBe(false);
     const stale = first.input.documentId === pending[0]?.id ? first.input : second.input;
     await expect(repository.review(companyId, stale, validate)).rejects.toThrow("profile changed");
-    expect(prepareWorkspace(await profile())?.statement.totalDebt).toBe("1400.00");
+    expect(prepareProfile(await profile()).debtPosition).toMatchObject({ balanceSheetDebt: "1300.00", loanLedgerDebt: "1400.00" });
   });
 
   it.each([

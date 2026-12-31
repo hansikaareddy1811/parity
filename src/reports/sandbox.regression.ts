@@ -16,18 +16,19 @@ async function roundTrip(state: ComputedSandboxState, name: string, printName = 
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(Uint8Array.from(await renderWorkbook(report)).buffer);
   const { text } = await extractText(await renderPdf(report), { mergePages: false });
-  expect(text).toHaveLength(4);
-  expect(book.worksheets).toHaveLength(4);
-  for (const [index, page] of text.entries()) {
+  expect(book.worksheets).toHaveLength(8);
+  for (const page of text) expect(page).toContain(report.revision);
+  // A section can run over several pages. Its number is in the header of each one.
+  const pages = report.sections.map(({ number }) => text.filter(page => page.match(/TURNAROUND DOSSIER\s+\/[^/]+\/\s+(\d\d)/)?.[1] === number).join("\n"));
+  for (const [index, page] of pages.entries()) {
     const sheet = book.worksheets[index]!;
     expect(sheet.getCell("A4").value).toContain(name);
     expect(sheet.getCell("A" + sheet.rowCount).value).toContain(report.revision);
-    expect(page).toContain(report.revision);
     // PDF extraction adds whitespace at line breaks in long identifiers.
     if (/\S{43,}/u.test(printName)) expect(page.replace(/\s+/g, "")).toContain(printName);
     else expect(page.replace(/\s+/g, " ")).toContain(printName);
   }
-  return { book, pages: text, report };
+  return { book, pages, report };
 }
 
 const preset = SANDBOX_PRESETS["sample-ev"];

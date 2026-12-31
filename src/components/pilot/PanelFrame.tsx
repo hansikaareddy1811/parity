@@ -18,7 +18,7 @@ export function PanelFrame({ children, revision, userId, ...props }: ComponentPr
     <SandboxProvider isDemo={props.nav.demo || path === "/"}>
     {path === "/" ? children : <>
     <a className="skip-link" href="#content">Skip to content</a>
-    <CopilotDrawer companyId={props.grade ? props.companyId : undefined} revision={revision}>
+    <CopilotDrawer companyId={props.verified ? props.companyId : undefined} revision={revision}>
       <FlightStrip {...props} />
       <RescueMissionBar />
       <aside className="rail"><Switchboard {...props.nav} /></aside>

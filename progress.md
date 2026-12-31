@@ -1,6 +1,6 @@
 # Parity Turnaround OS · Progress
 
-**Parity v1.1 complete · Precision Datum Rail, welcome, in-app guide and personal AI keys.** All local verification and regression checks passed. The three public cases remain browser-isolated across modules 00–05. The [regression report](docs/regression.md) preserves the original failures and verification results.
+**Parity v1.6 Phase 5 complete · Integrated turnaround planning, executive dossier and benchmark suite.** All local verification and regression checks passed. The three public cases remain browser-isolated across modules 00–05. The [regression report](docs/regression.md) preserves the original failures and verification results.
 
 | Phase | Status | Completion evidence required |
 | --- | --- | --- |
@@ -13,6 +13,109 @@
 | B · Browser-local sandbox | Complete | Three validated presets, live rescue objectives, per-preset storage, offline cited Co-Pilot answers and live PDF/Excel reports. |
 | C · Production readiness | Complete | Neon, self-hosted Better Auth, isolated private workspaces and the public sandbox passed the local production gate. |
 | v1.1 · Precision Datum Rail, welcome, guide and BYOK | Complete | Interactive Radar, orientation, account-scoped keys, provider resolution and browser regression checks passed. |
+| v1.2 · Phase 1 · Data reliability | Complete | Independent module activation, preserved debt figures, neutral covenant status and cash schedule renewal passed unit, regression and browser checks. |
+| v1.3 · Phase 2 · Document intelligence | Complete | Staged PDF reading, scanned-page routing, unit, year and scope handling, and review beside the original passed unit, regression and browser checks. |
+| v1.4 · Phase 3 · Financial intelligence | Complete | Executive questions, follow-ups with a Debt Lab handoff, multi-year trends and five emerging-risk patterns passed unit, regression and browser checks. |
+| v1.5 · Phase 4 · Capital allocation and restructuring | Complete | Proposed projects, constrained allocation, terms by lender, covenant entry and lifetime cost comparison passed unit, regression and browser checks. |
+| v1.6 · Phase 5 · Integrated turnaround plan, dossier and benchmarks | Complete | Forecast prefill, four horizons, actual weeks, one cash pool, an eight-section dossier and a benchmark suite passed unit, regression, benchmark and browser checks. |
+
+## Parity v1.6 — Phase 5 (Integrated Turnaround Planning, Executive Dossier & Benchmark Suite) · 2026-12-31
+
+**Forecast.** **Prefill from Verified Data** in 00 DATA and 02 SURVIVAL fills opening cash, contractual repayments, the average weekly run rate and working-capital days. Each figure is tagged Contractual, Historical Avg or User Approved. [forecast.ts](src/engine/forecast.ts) supports 4, 13, 26 and 52 weeks. Closing a week records actual cash, shows the variance and rolls the forecast on by one week. The last closed week can be reopened.
+
+**One plan.** 02 SURVIVAL switches between the contractual and restructured debt schedule. [turnaround-plan.ts](src/engine/turnaround-plan.ts) runs one cash pool across Survival, Capital and Debt Lab. The **Cash Allocation Conflict** banner in 01, 03 and 04 states the exact shortfall. Radar compares the baseline with the combined plan, and the Datum Rail switches between them.
+
+**Dossier.** The PDF and workbook have eight sections: executive summary with reconciliation status, survival plan, projects and allocation, debt scenarios and lender proposals, trends, top five risks, 30/60/90-day actions with owner placeholders, and source documents.
+
+**Benchmarks.** `npm run test:benchmark` runs 109 cases in [tests/benchmark](tests/benchmark) without a network. The two-year report in lakhs gives 34 of 36 consolidated figures exactly, none wrong. The other two are left for a person because the page prints materials consumed, not the full cost of goods sold.
+
+**Defect found by the benchmark.** Capital spending printed in parentheses was imported as a negative amount, which confirmation then refused. It is now stored as the amount spent, and a unit correction keeps the sign. The printed text stays in the source.
+
+**Storage.** No migration is needed and `db:push` was not run. The turnaround plan is one revisioned `scenarios` row per company. The confirmed 13-week schedule is never changed by it.
+
+**Limits.** Prefilled weeks repeat one annual average, so they show no seasonality. A confirmed figure that equals the average is tagged Historical Avg. The model in the benchmark is a fixture, so the suite measures checks and routing, not a provider's accuracy. Action owners are role placeholders.
+
+- `npx vitest run` passed 649/649 in 44 files, `npm run test:regression` 140/140 and `npm run test:benchmark` 109/109. Every file in `src/engine/` has 100% coverage. `npx tsc --noEmit`, `npx eslint . --max-warnings 0` and `npm run build` passed.
+- `npm run test:browser` passed 33/33 with one new journey. The public sandbox groups passed 24/24 with one new group. The export load and orientation checks passed. Checked 01–04 at 1440 px in light and at 390 px in dark.
+- The parallel-write regression test failed once while three heavy suites ran together. It passed in the full rerun and in four runs on its own, at about 0.5 s each.
+- Browser expectations changed for the eight-section dossier. An FY26 report now names the outdated schedule in its renewal notice, and the test still refuses any old cash week.
+- After the last browser run of the private suite, one change kept negative amounts in the banner on one line. The build, unit, benchmark and public browser checks were repeated after it.
+- Not tested: live Neon, a Vercel deployment or a real provider.
+
+## Parity v1.5 — Phase 4 (Advanced Capital Allocation & Debt Restructuring) · 2026-12-31
+
+**Project valuation.** [investment.ts](src/engine/investment.ts) values a proposed project from its own yearly cash flows, life, discount rate, construction time, tax, depreciation, working capital and residual value. It returns NPV, IRR, ROI, ROIC, payback and discounted payback. The five-year ledger model in `capital.ts` is unchanged.
+
+**Allocation plan.** 03 CAPITAL has a constraint bar for budget, cash reserve, maximum risk and WACC. [allocation.ts](src/engine/allocation.ts) tests every combination of up to 12 proposals and picks the highest NPV that fits. Each deferral names every limit it failed. A plan needs a budget or a verified cash balance, and it never counts exit proceeds.
+
+**Recommendations.** Ledger projects now show Continue, Defer or Exit from hold value against sale value after exit costs and waiting time, risk, remaining cash and debt priority. Debt has priority when DSCR is below 1.25× or a covenant is breached. The original five-year verdict stays visible beside it, and Co-Pilot and the dossier still cite that verdict.
+
+**Terms by lender.** Each loan can take its own rate cut or refinance rate, extension, prepayment, moratorium, interest-only period, balloon and fee. These replace the common terms for that loan. Prepayments and fees use exit proceeds first and company cash second. DSCR covers the next 12 months, and the lab also shows service and DSCR after relief ends.
+
+**Comparison.** Current baseline, rate cut, tenure extension and combined plan are compared on monthly service, DSCR, breaches, lifetime interest and fees. The dossier adds the lifetime cost and the terms by lender when a scenario is selected.
+
+**Covenants.** Limits can be typed in 00 DATA or 04 DEBT LAB, or imported through four optional ledger columns. The template now downloads as XLSX or CSV. Older ledgers still import, and a blank cell never deletes a covenant. The first covenant replaces **Covenants not assessed** with live tests. Every edit is audited, and an edit from an outdated tab is refused.
+
+**Storage.** No migration is needed and `db:push` was not run. Covenants use the existing table. One allocation plan per company is stored in the JSON of a `scenarios` row, and lender terms are an optional key in saved scenarios.
+
+**Limits.** Proposals are approved or deferred in full. The private planner uses verified closing cash and does not deduct the cost of a Debt Lab scenario. Tax losses stay within a project. The allocation plan is not in the dossier.
+
+- `npx vitest run` passed 591/591 in 40 files and `npm run test:regression` passed 140/140. Every file in `src/engine/` has 100% coverage. `npx tsc --noEmit`, `npx eslint . --max-warnings 0` and `npm run build` passed.
+- `npm run test:browser` passed 32/32 with three new journeys. The public sandbox groups passed 23/23 with one new group, and the orientation checks passed. Checked both modules at 1440 px in light and dark themes, and at 900 and 390 px.
+- The first browser run found the board pack growing from four pages to five. Cost rows now appear only with a scenario, and long sections use tighter rows.
+- Browser expectations changed for the renamed WACC control and for tables that now share a page with the comparison.
+- Not tested: live Neon, a Vercel deployment or a real provider.
+
+## Parity v1.4 — Phase 3 (Financial Intelligence, Smarter Co-Pilot & Historical Trends) · 2026-12-31
+
+**Co-Pilot.** An [intent resolver](src/ai/copilot-intent.ts) routes broad questions by wording and a [composer](src/ai/copilot-brief.ts) builds the answer from verified records and engine results in both demo and private workspaces. No provider is called for these answers. A false assumption is corrected with the verified figure first. Unknown lenders, projects and years are still declined. Single-figure questions keep the existing claim path.
+
+**Follow-ups.** The private client sends up to four earlier questions and never answers. "That loan" resolves to the ranked lender, then to Debt Lab terms or a project comparison. One click fills Debt Lab or opens the project in Capital. Nothing is saved automatically. Demo conversations now survive control changes, and earlier answers are labelled.
+
+**One-facility terms.** Debt Lab has an `Apply terms to` selector, backed by an optional `loanId` in [debt.ts](src/engine/debt.ts). Without it the results are unchanged. Saved terms for a facility that has left the ledger are never applied to the others.
+
+**Trends.** [trends.ts](src/engine/trends.ts) compares two to five full-year closes and detects five patterns. Radar shows the [comparison table and four charts](src/app/radar/Trends.tsx), with a selector for the last year included. Private storage already kept one row per period, so no migration was needed. 00 DATA lists the years on file. The demo gains a synthetic FY23 close for comparison only.
+
+**Limits.** The ledger holds one snapshot, so DSCR and grades for earlier private years use current repayments. The screen says so. Question routing uses English patterns, and unmatched wording falls back to the single-figure path.
+
+- `npx vitest run` passed 501/501 and `npm run test:regression` passed 140/140. Every file in `src/engine/` has 100% coverage. `npx tsc --noEmit`, `npx eslint . --max-warnings 0` and `npm run build` passed.
+- `npm run test:browser` passed 29/29 with two new journeys. The public sandbox groups passed 22/22 with one new journey, and the orientation checks passed. Checked trends and the drawer in light and dark themes, and trends at 390 px.
+- One browser expectation changed because the prior-year review note now explains Historical Trends.
+- Vitest fails to load every file when the shell path starts with a lowercase `c:\`. This likely explains the load failures noted in v1.3. Run it from `C:\`.
+- Not tested: live Neon, a Vercel deployment or a real provider.
+
+## Parity v1.3 — Phase 2 (Document Intelligence, Multi-Stage PDF/OCR & Side-by-Side Review) · 2026-12-31
+
+**Reading a PDF.** The upload route reads every page with `unpdf` and [scores its text](src/lib/document-reading.ts). If any page is weak, it returns the page numbers and stores nothing. The browser retries those pages with [PDF.js](src/lib/pdf-browser.ts), rebuilding rows from text positions with CMap and standard font files served from `/pdfjs/`. What remains is classed as text, blank or scanned. Scanned pages are rendered to grayscale PNG and sent one per request to a vision model, only after the user chooses to read them. An import reads at most 12 scanned pages and asks for a page range above that. `Force Visual OCR` is available for any PDF. The server ignores browser text for pages it read well itself.
+
+**Text-only models.** The [scan panel](src/app/data/ScanPanel.tsx) names the scanned pages and offers a vision provider, the readable pages alone or manual entry. OpenRouter switches model in one click. Switching from Groq to Gemini or OpenAI opens the key form with that provider selected, because one key is stored per account. Vision support is an allowlist in [byok.ts](src/lib/byok.ts), so an unlisted vision model is treated as text-only.
+
+**Normalization.** The model proposes cited cells. [Code](src/lib/document-normalization.ts) then selects the amount from the cited row and year column, and leaves the figure blank when it cannot match one. It handles Indian and international grouping, rupee marks and parenthesised negatives. Rupees, thousands, lakhs, millions and crores convert to INR crores at two decimals. Each amount keeps its page, snippet, raw value, raw unit and confidence. Visual readings never exceed medium confidence. Records in a foreign currency are rejected.
+
+**Review.** 00 DATA shows the [original page](src/app/data/DocumentViewer.tsx) beside [editable figures](src/app/data/Figures.tsx). Changing the unit reconverts every untouched amount. Prior-year, standalone and blank records start unselected, and only selected records are saved at confirmation. The profile accepts consolidated statements only, so a standalone record cannot be confirmed until its scope is changed. A failed import can be retried or entered manually.
+
+**Operating limits.** Vercel rejects request bodies above 4.5 MB, below the app's 10 MB limit. `pdfjs-dist` 6.5.438 is the new dependency. Its assets are copied to the ignored `public/pdfjs` folder before `dev` and `build`. No schema migration is needed. The rule against sending images to a provider now has one exception, for scanned pages the user chooses to read.
+
+- `npx vitest run` passed 423/423 and `npm run test:regression` passed 140/140. `npx tsc --noEmit`, `npx eslint . --max-warnings 0` and `npm run build` passed. Phase 2 made no change in `src/engine/`.
+- `npm run test:browser` passed 27/27. The two new journeys cover a scanned page read through a vision model and column-ordered text rebuilt by PDF.js. The public sandbox groups passed 21/21 and the orientation checks passed.
+- Checked the review at 1440, 820 and 390 px and in the dark theme. Fixed form styles that enlarged the checkbox and page box.
+- Vitest occasionally failed to load any test file during development. A rerun passed each time. The cause is unknown.
+- Not tested: a real vision provider, a real annual report, live Neon or a Vercel deployment. The Neon insert was made safe for repeated imports but has only been type-checked.
+
+## Parity v1.2 — Phase 1 (Data Reliability, Partial Profiles & Reconciliation) · 2026-12-31
+
+**Partial profiles.** [prepareProfile](src/lib/prepare-workspace.ts) returns a workspace for any owned company, with one readiness state for each of six records. The newest verified period is active and another year's figures never fill its gaps. [Partial scoring](src/engine/partial.ts) calls the existing formulas and masks every result without a verified source. Efficiency needs the income statement and balance sheet. Debt Servicing needs the loan ledger, income statement and cash flow statement. A grade needs all six pillars. The sandbox keeps the strict `prepareWorkspace` path.
+
+**Data required.** A locked fader has no value, grade or lit lens and rests at the datum. Its inspector lists the missing records and links to the matching section in 00 DATA. Survival, Capital, Debt Lab and Dossier use the same [card](src/components/pilot/DataRequired.tsx). Exports keep all four sections and mark those without a source.
+
+**Reconciliation.** Confirming a loan ledger no longer replaces balance sheet debt. The [engine](src/engine/reconciliation.ts) keeps both figures and their signed difference with a 0.01 Cr tolerance. The balance sheet governs leverage unless a reviewer selects the ledger. The decision is stored in the balance sheet's `lineItemsJson`, audited, and lapses when either figure changes. No schema migration is needed. Integrity checks never block confirmation. They cover duplicates, periods, units, a 90–110× scale gap, interest more than 25% from the ledger run rate, and opening, closing and schedule cash. Records overwritten by an earlier version show a warning. The original figure remains in the audit log.
+
+**Covenants and schedules.** An empty covenant list reads `Covenants not assessed` in Radar, Debt Lab and Dossier. Terms with missing inputs are listed as pending. A newer close can be confirmed with an outdated schedule, which is marked for renewal and hidden from Survival until it is replaced. Renewal starts from the previous figures and keeps the record ID.
+
+- `npx vitest run` passed 282/282 and `npm run test:regression` passed 140/140. All eight engine files have 100% coverage. `npx tsc --noEmit`, `npm run lint -- --max-warnings 0` and `npm run build` passed.
+- `npm run test:browser` passed 25/25 with two new journeys covering a loan-only company, schedule renewal and an explained debt gap. The public sandbox groups passed 21/21 and the orientation checks passed.
+- Five existing expectations encoded the all-or-nothing gate or the debt overwrite and were updated. No financial formula changed. The only edit to an existing engine file is the parameter types in `red-flags.ts`.
+- Browser checks used disposable local storage. `npm run test:production` was not run because it writes to live Neon.
 
 ## Parity v1.1 · 2026-12-31
 

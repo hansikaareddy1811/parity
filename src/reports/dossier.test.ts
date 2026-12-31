@@ -75,7 +75,7 @@ it("exports the current verified exits and saved terms to both files from the pr
   const debt = report.sections[3]!;
   expect(debt.summary[2]![1].value).toBe(109.5);
   // The DSCR uses the unrounded monthly annuity of 20.95310342125 Cr.
-  expect(debt.tables[0]!.rows.map((row) => row[2]!.value)).toEqual([1190.5, 20.95, 0.8949, 2]);
+  expect(debt.tables[0]!.rows.slice(0, 4).map((row) => row[2]!.value)).toEqual([1190.5, 20.95, 0.8949, 2]);
   const query = "?scenarioId=" + report.scenarioId + "&revision=" + report.revision;
   const file = await pdf(request(query));
   expect(file.status).toBe(200);
@@ -85,7 +85,7 @@ it("exports the current verified exits and saved terms to both files from the pr
   const bytes = new Uint8Array(await file.arrayBuffer());
   expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe("%PDF-");
   const { text, totalPages } = await extractText(bytes, { mergePages: true });
-  expect(totalPages).toBe(4);
+  expect(totalPages).toBeGreaterThanOrEqual(8);
   for (const title of report.sections.map((section) => section.title)) expect(text).toContain(title);
   for (const item of ["Lender proposal", "Synthetic demo".toUpperCase(), "1,190.50", "20.95", "CURED", report.revision]) {
     expect(text).toContain(item);
@@ -96,7 +96,8 @@ it("exports the current verified exits and saved terms to both files from the pr
   expect(xlsx.headers.get("Content-Disposition")).toContain("turnaround-dossier.xlsx");
   await workbook.xlsx.load(await xlsx.arrayBuffer());
   expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual([
-    "01_Health_Summary", "02_13Wk_Survival", "03_Project_Portfolio", "04_Debt_Restructuring",
+    "01_Executive_Summary", "02_13Wk_Survival", "03_Project_Portfolio", "04_Debt_Restructuring",
+    "05_Historical_Trends", "06_Risks", "07_Action_Plan", "08_Sources",
   ]);
   for (const sheet of workbook.worksheets) {
     expect(sheet.getCell("A4").value).toContain(report.scenario);

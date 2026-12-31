@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { PrivateRepository } from "@/db/repository";
 import { privateRepository } from "@/lib/session";
-import { forecastInput, profileInput, reviewInput, type ReviewInput } from "@/db/review";
-import { activeCompanyKey, prepareWorkspace, type ActionResult } from "@/lib/workspace";
+import { forecastInput, profileInput, reconciliationInput, reviewInput, type ReviewInput } from "@/db/review";
+import { activeCompanyKey, prepareProfile, type ActionResult } from "@/lib/workspace";
 import { ReviewError } from "@/lib/drafts";
 
 async function save(companyId: string, write: (repository: PrivateRepository) => Promise<void>): Promise<ActionResult> {
@@ -35,11 +35,19 @@ export async function updateCompanyProfile(companyId: string, baseline: string, 
 export async function confirmForecast(companyId: string, input: unknown): Promise<ActionResult> {
   const parsed = forecastInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Check each of the 13 weeks and all three day counts." };
-  return save(companyId, repository => repository.confirmForecast(companyId, parsed.data, profile => prepareWorkspace(profile) !== null));
+  return save(companyId, repository => repository.confirmForecast(companyId, parsed.data, profile =>
+    prepareProfile(profile).readiness.cashSchedule === "verified"));
+}
+
+export async function reconcileDebt(companyId: string, input: unknown): Promise<ActionResult> {
+  const parsed = reconciliationInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Add an explanation of up to 500 characters or choose which figure governs." };
+  return save(companyId, repository => repository.reconcileDebt(companyId, parsed.data));
 }
 
 export async function reviewDocument(companyId: string, changes: ReviewInput): Promise<ActionResult> {
   const input = reviewInput.safeParse(changes);
   if (!input.success) return { ok: false, error: "Check your edits and reload if the review changed." };
-  return save(companyId, repository => repository.review(companyId, input.data, profile => !profile.survivalProfile || prepareWorkspace(profile) !== null));
+  // Missing or unreconciled records never block a confirmation. The engine must still accept every figure.
+  return save(companyId, repository => repository.review(companyId, input.data, profile => Boolean(prepareProfile(profile))));
 }

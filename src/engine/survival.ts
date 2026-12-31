@@ -16,6 +16,9 @@ export interface SurvivalProfileDTO {
     // The demo contains customer receipts. Other schedules can exempt a week's inflow.
     subjectToRevenueDrop?: boolean;
     subjectToArDelay?: boolean;
+    // One-time turnaround cash, such as exit proceeds or a new project. Stress never changes it.
+    planInflows?: Numeric;
+    planOutflows?: Numeric;
   }[];
 }
 
@@ -48,7 +51,11 @@ export interface SurvivalResult {
   unlockBreakdown: { receivables: number; inventory: number; payables: number };
 }
 
-const HORIZON = 13;
+/** Immediate pressure, operational turnaround, medium-term recovery and annual planning. */
+export const horizons = [4, 13, 26, 52] as const;
+export type Horizon = typeof horizons[number];
+export const defaultHorizon: Horizon = 13;
+
 const WEEK = dec(7);
 const YEAR = dec(365);
 // Keep sevenths of weekly receipts and 365ths of annual flows exact until output.
@@ -70,7 +77,8 @@ export function simulateSurvival(
   stress: SurvivalStressInput,
 ): SurvivalResult {
   const rows = profile.weeklyScheduleJson;
-  if (rows.length !== HORIZON) throw new RangeError("Expected a 13-week schedule");
+  const horizon = rows.length;
+  if (!horizons.some(weeks => weeks === horizon)) throw new RangeError("Expected a 4, 13, 26 or 52-week schedule");
   const drop = nonnegative(stress.revenueDropPct);
   if (drop.gt(100)) throw new RangeError("Revenue drop cannot exceed 100%");
   const retained = dec(100).minus(drop).div(100);
@@ -95,7 +103,7 @@ export function simulateSurvival(
   const receipts = new Map<string, Decimal>();
   let deferred = dec(0);
   function credit(week: Decimal, weightedAmount: Decimal) {
-    if (week.gt(HORIZON)) {
+    if (week.gt(horizon)) {
       deferred = deferred.plus(weightedAmount);
       return;
     }
@@ -109,7 +117,7 @@ export function simulateSurvival(
     const start = dec(date.getTime());
     if (row.week !== index + 1 || date.toISOString().slice(0, 10) !== row.weekStart ||
         (previousStart && !start.minus(previousStart).eq(604800000))) {
-      throw new RangeError("Expected consecutive weeks numbered 1 through 13");
+      throw new RangeError("Expected consecutive weeks numbered from 1");
     }
     previousStart = start;
     const inflow = nonnegative(row.inflows);
@@ -122,7 +130,8 @@ export function simulateSurvival(
     return {
       week: row.week,
       inflow,
-      outflow: nonnegative(row.operatingOutflows),
+      planned: nonnegative(row.planInflows ?? 0),
+      outflow: nonnegative(row.operatingOutflows).plus(nonnegative(row.planOutflows ?? 0)),
       debtService: nonnegative(row.debtService),
     };
   });
@@ -130,12 +139,13 @@ export function simulateSurvival(
   function roll(adjusted: boolean) {
     let cash = dec(profile.startingCash).times(SCALE);
     let dayZeroWeek: number | null = null;
-    const weeks = schedule.map(({ week, inflow, outflow, debtService }) => {
+    const weeks = schedule.map(({ week, inflow, planned, outflow, debtService }) => {
       let received = inflow.times(SCALE);
       if (adjusted) {
         received = (receipts.get(String(week)) ?? dec(0)).times(YEAR);
         if (week === 1) received = received.plus(release.times(WEEK));
       }
+      received = received.plus(planned.times(SCALE));
       const net = received.minus(outflow.plus(debtService).times(SCALE));
       cash = cash.plus(net);
       if (cash.lt(0)) dayZeroWeek ??= week;

@@ -47,7 +47,12 @@
   min-width: 0;
 }
 
-.assumptions > div + div { border-top: 1px solid var(--line); }
+.assumptions > div + div, .facility + div { border-top: 1px solid var(--line); }
+.facility { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 24px; font-size: 14px; }
+.facility > span:last-child { position: relative; min-width: 0; }
+.facility select { width: 100%; padding: 6px 26px 6px 10px; font-size: 13px; text-overflow: ellipsis; appearance: none; background: var(--paper); border: 1px solid var(--line); border-radius: 2px; }
+.facility select:hover { border-color: var(--bronze); }
+.facility svg { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); pointer-events: none; }
 
 .exits {
   gap: 7px;
@@ -103,6 +108,14 @@
 }
 
 .notice svg { flex-shrink: 0; color: var(--good); }
+.gap {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding: 12px 18px;
+  font-size: 13px; background: var(--ceramic); border: 1px solid var(--bronze);
+}
+.gap > span:nth-child(2) { flex: 1 1 300px; }
+.gap a { display: inline-flex; align-items: center; gap: 4px; text-decoration: underline; text-underline-offset: 3px; }
+.locked { display: grid; justify-items: start; gap: 12px; padding: 22px 20px; font-size: 14px; }
+.locked p { max-width: 66ch; color: var(--muted); }
 
 .ledgerHeader {
   justify-content: space-between;
@@ -168,6 +181,31 @@
   padding: 3px 6px;
 }
 
+.footnote { padding: 11px 20px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.5; }
+.comparison tbody th { font: 500 13px/1.4 Arial, sans-serif; white-space: normal; min-width: 150px; }
+.comparison td[data-scenario="combined"] { font-weight: 600; }
+
+.editor { border-top: 1px solid var(--line); }
+.editor summary { padding: 13px 20px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.editor[open] summary { border-bottom: 1px solid var(--line); }
+
+.lenders { margin: 0; padding: 0; list-style: none; }
+.lenders li + li { border-top: 1px solid var(--line); }
+.lenderRow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 20px; font-size: 13px; text-align: left; }
+.lenderRow:hover { background: color-mix(in srgb, var(--wash) 60%, transparent); }
+.lenderRow > svg { flex-shrink: 0; color: var(--muted); }
+.lenderRow[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.lenderRow > span { min-width: 0; }
+.lenderRow > span:last-child { flex-shrink: 0; margin-left: auto; text-align: right; white-space: nowrap; }
+.lenderRow small { display: block; margin-top: 3px; font-size: 11.5px; overflow-wrap: anywhere; }
+.lenderRow b { font-weight: 600; overflow-wrap: anywhere; }
+.terms { display: grid; gap: 16px; padding: 6px 20px 18px 46px; font-size: 13px; }
+.terms p { max-width: 74ch; line-height: 1.5; }
+.levers { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px 34px; align-items: start; }
+.effects { display: flex; flex-wrap: wrap; gap: 10px 30px; margin: 0; padding: 12px 0; border-block: 1px solid var(--line); }
+.effects dt { font-size: 12px; color: var(--muted); }
+.effects dd { margin: 3px 0 0; font: 500 13px var(--font-figures); }
+
 .overlay,
 .dialog {
   position: fixed;
@@ -225,7 +263,7 @@
 }
 
 .dialog dl > div:last-child { border-bottom: 1px solid var(--line); }
-.dialog dd { font-family: var(--font-figures), monospace; text-align: right; }
+.dialog dd { font-family: var(--font-figures), monospace; text-align: right; overflow-wrap: anywhere; min-width: 0; }
 .dialog .actions { justify-content: flex-end; margin-top: 18px; }
 
 @media (max-width: 1260px) {
@@ -236,7 +274,7 @@
 
 @media (max-width: 780px) {
   .simulator { grid-template-columns: minmax(0, 1fr); padding: 0 12px 12px; gap: 2px; }
-  .assumptions > div { padding-inline: 2px; }
+  .assumptions > div, .facility { padding-inline: 2px; }
 }
 
 @media (max-width: 700px) {
@@ -245,7 +283,9 @@
   .ledgerHeader { padding: 14px; }
   .ledgerHeader > div { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
   .ledgerHeader button { white-space: normal; height: auto; }
-  :is(.loans, .covenants) tr > :is(th, td):first-child {
+  .terms { padding: 4px 14px 16px; }
+  .lenderRow { padding-inline: 14px; }
+  :is(.loans, .covenants, .comparison) tr > :is(th, td):first-child {
     position: sticky;
     left: 0;
     z-index: 1;

@@ -4,7 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Eye, EyeOff, KeyRound, LoaderCircle, X } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
-  clearByok, getByokHeaders, isProvider, parseByok, providers, readByok, saveByok, subscribeByok, type Byok,
+  clearByok, getByokHeaders, isProvider, parseByok, providers, readByok, saveByok, subscribeByok, type Byok, type Provider,
 } from "@/lib/byok";
 import styles from "./ByokModal.module.css";
 
@@ -17,27 +17,39 @@ export function useByok() {
     () => readByok(userId)?.provider ?? null,
     () => null,
   );
-  return { userId, provider };
+  const model = useSyncExternalStore(
+    notify => subscribeByok(userId, notify),
+    () => readByok(userId)?.model ?? null,
+    () => null,
+  );
+  return { userId, provider, model };
 }
 
-export function ByokModal({ placement = "welcome" }: { placement?: "guide" | "data" | "chat" | "welcome" }) {
+/** Pass a provider to open the form ready for that provider's key. */
+export function ByokModal({ placement = "welcome", switchTo }: {
+  placement?: "guide" | "data" | "chat" | "welcome"; switchTo?: Provider;
+}) {
   const { provider, userId } = useByok();
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
-  const label = provider ? "BYOK · " + providers[provider].label
+  const label = switchTo ? "Switch to " + providers[switchTo].label : provider ? "BYOK · " + providers[provider].label
     : placement === "data" ? "Add your own API key (BYOK)" : "AI Key (BYOK)";
   return <Dialog.Root open={open} onOpenChange={setOpen}>
     <Dialog.Trigger className={styles.trigger} data-place={placement} type="button">
-      {provider ? <span className="dot good" /> : <KeyRound size={14} aria-hidden />}
+      {provider && !switchTo ? <span className="dot good" /> : <KeyRound size={14} aria-hidden />}
       {placement === "guide" ? "Configure AI Key (BYOK)" : label}
     </Dialog.Trigger>
-    {open && <KeyForm userId={userId} close={close} />}
+    {open && <KeyForm userId={userId} close={close} switchTo={switchTo} />}
   </Dialog.Root>;
 }
 
-function KeyForm({ userId, close }: { userId?: string; close: () => void }) {
-  const [form, setForm] = useState<Byok>(() => readByok(userId) ??
-    { provider: "groq", model: providers.groq.model, apiKey: "" });
+function KeyForm({ userId, close, switchTo }: { userId?: string; close: () => void; switchTo?: Provider }) {
+  const [form, setForm] = useState<Byok>(() => {
+    const saved = readByok(userId);
+    const provider = switchTo ?? "groq";
+    return saved && (!switchTo || saved.provider === switchTo) ? saved
+      : { provider, model: providers[provider].model, apiKey: "" };
+  });
   const [shown, show] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string }>();
   const [testing, setTesting] = useState(false);

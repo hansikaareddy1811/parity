@@ -1,21 +1,19 @@
 import * as Tabs from "@radix-ui/react-tabs";
 import { ArrowRight, Check, LockKeyhole, LockKeyholeOpen } from "lucide-react";
-import type { simulateDebt } from "@/engine/debt";
+import { useState, type ReactNode } from "react";
+import type { CovenantDTO } from "@/engine/debt";
+import type { simulateAvailableDebt } from "@/engine/partial";
+import { metricNames } from "@/lib/covenants";
 import { covenantMultiple, money, pct } from "@/lib/format";
+import { covenantsNotAssessed } from "@/lib/readiness";
 import type { Workspace } from "@/lib/workspace";
 import styles from "./debt.module.css";
 
-type Impact = ReturnType<typeof simulateDebt>;
+type Impact = ReturnType<typeof simulateAvailableDebt>;
 type LedgerProps = { loans: Workspace["loans"]; impact: Impact };
 const maturityDate = new Intl.DateTimeFormat("en-GB", {
   day: "2-digit", month: "short", year: "numeric", timeZone: "UTC",
 });
-const metricNames = {
-  DSCR: "DSCR",
-  DEBT_TO_EQUITY: "Debt to equity",
-  CURRENT_RATIO: "Current ratio",
-  INTEREST_COVERAGE: "Interest coverage",
-};
 
 function Pair({ before, after }: { before: string; after: string }) {
   return (
@@ -84,9 +82,16 @@ function CovenantStatus({ status }: { status: "pass" | "breach" }) {
   return <span className={`${styles.status} ${status === "pass" ? "good" : "bad"}`}>{status}</span>;
 }
 
-function Covenants({ impact }: { impact: Impact }) {
-  if (!impact.covenants.length) return <p className={styles.notice}>No verified covenants on file.</p>;
-  return (
+function Covenants({ impact, pending }: { impact: Impact; pending: readonly CovenantDTO[] }) {
+  const waiting = pending.length > 0 && <p className={styles.notice}>
+    Not assessed until the financial statements are verified: {pending.map(term => metricNames[term.metric]).join(", ")}.
+  </p>;
+  if (!impact.covenants.length) return <>
+    <p className={styles.notice}><b>{covenantsNotAssessed}</b><span className="muted">
+      {pending.length ? "Covenant terms are on file." : "No covenant terms are on file, so compliance is unknown."}</span></p>
+    {waiting}
+  </>;
+  return (<>
     <div className="table-scroll" role="region" aria-label="Covenant breach monitor" tabIndex={0}>
       <table className={`ledger ${styles.covenants}`}>
         <thead>
@@ -126,12 +131,25 @@ function Covenants({ impact }: { impact: Impact }) {
         </tbody>
       </table>
     </div>
-  );
+    {waiting}
+  </>);
 }
 
-export function DebtLedger({ loans, impact }: LedgerProps) {
+/** Open while there is nothing to test. It stays open after the first save, so the confirmation remains in view. */
+function CovenantForm({ empty, children }: { empty: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(empty);
+  return <details className={styles.editor} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Add or edit covenants</summary>{children}
+  </details>;
+}
+
+export function DebtLedger({ loans, impact, pending, editor }: LedgerProps & {
+  pending: readonly CovenantDTO[];
+  /** The covenant form for a private workspace. Demo covenants are read-only. */
+  editor?: ReactNode;
+}) {
   return (
-    <Tabs.Root className="panel" defaultValue="loans">
+    <Tabs.Root className="panel" id="debt-ledger" defaultValue="loans">
       <div className={styles.ledgerHeader}>
         <Tabs.List className="tabs" aria-label="Debt ledgers">
           <Tabs.Trigger value="loans">Loan Maturity Ledger</Tabs.Trigger>
@@ -143,7 +161,9 @@ export function DebtLedger({ loans, impact }: LedgerProps) {
         {loans.length ? <Maturities loans={loans} impact={impact} /> :
           <p className={styles.notice}>No verified loans on file.</p>}
       </Tabs.Content>
-      <Tabs.Content value="covenants"><Covenants impact={impact} /></Tabs.Content>
+      <Tabs.Content value="covenants"><Covenants impact={impact} pending={pending} />
+        {editor && <CovenantForm empty={!impact.covenants.length && !pending.length}>{editor}</CovenantForm>}
+      </Tabs.Content>
     </Tabs.Root>
   );
 }

@@ -3,6 +3,7 @@ import { Document, Page, Text, renderToBuffer } from "@react-pdf/renderer";
 import ExcelJS from "exceljs";
 import { afterEach, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/templates/[kind]/route";
+import { covenantFields, unreadLimit } from "@/lib/covenants";
 import { rowKeys } from "@/lib/drafts";
 import { extractDocument, mapPdf, MappingError, ParseError } from "./extract";
 import { readPdf } from "./pdf";
@@ -30,7 +31,7 @@ it.each(["loan", "project"] as const)("reopens the clean %s template and stages 
   expect(sheet.rowCount).toBe(1);
   await expect(extractDocument(new Uint8Array(bytes), "xlsx")).rejects.toThrow(/empty/);
   const input = kind === "loan"
-    ? ["North", 500, 8.5, "yes", 11, new Date("2031-03-31"), "Fleet"]
+    ? ["North", 500, 8.5, "yes", 11, new Date("2031-03-31"), "Fleet", 1.25, 3, "1.1x", 2.5]
     : ["West", 85, 0, 12.5, 5, 1, 8.5, -4.1, 30, 1, 10, "ongoing"];
   sheet.addRow(input);
   expect(sheet.getCell(kind === "loan" ? "D2" : "L2").dataValidation.type).toBe("list");
@@ -43,6 +44,7 @@ it.each(["loan", "project"] as const)("reopens the clean %s template and stages 
   if (kind === "loan") {
     expect(row.fields.isSecured?.value).toBe("true");
     expect(row.fields.maturityDate).toMatchObject({ value: "2031-03-31", location: "Loan Ledger!F2" });
+    expect(covenantFields.map(field => row.fields[field]?.value)).toEqual(["1.25", "3", "1.1", "2.5"]);
   } else {
     expect(row.fields.additionalCapital?.value).toBe("0");
     expect(row.fields.actualReturnPct?.value).toBe("-4.1");
@@ -50,6 +52,27 @@ it.each(["loan", "project"] as const)("reopens the clean %s template and stages 
   expect(result.raw).toMatchObject({ is_verified: false });
   expect(result).toEqual(JSON.parse(JSON.stringify(result)));
   expect(generate).not.toHaveBeenCalled();
+});
+
+it("offers the same columns as a CSV and reads optional covenant limits without guessing", async () => {
+  for (const kind of ["loan", "project"] as const) {
+    const response = await template(kind + "-ledger-template.csv");
+    expect(response.headers.get("Content-Type")).toContain("text/csv");
+    const header = (await response.text()).trim();
+    const sheet = (await new ExcelJS.Workbook().xlsx.load(await (await template(kind + "-ledger-template.xlsx")).arrayBuffer())).worksheets[0]!;
+    expect(header.split(",")).toEqual((sheet.getRow(1).values as string[]).slice(1));
+    expect(header.split(",")).toHaveLength(rowKeys(kind).length);
+    await expect(csv(header)).rejects.toThrow(/empty/);
+  }
+  const header = (await (await template("loan-ledger-template.csv")).text()).trim();
+  const { records } = await csv(header + "\nNorth,500,8.5,yes,11,2031-03-31,Fleet,1.25x,,N/A,1.5 or better\nWest,20,9,no,1,2030-03-31,,0,-2,12345,1.23456");
+  const limits = (row: number) => covenantFields.map(field => records[row]!.fields[field]!);
+  expect(limits(0).map(cell => cell.value)).toEqual(["1.25", null, null, null]);
+  expect(limits(0).map((cell, i) => unreadLimit(covenantFields[i]!, cell))).toEqual([false, false, false, true]);
+  expect(limits(1).every((cell, i) => cell.value === null && unreadLimit(covenantFields[i]!, cell))).toBe(true);
+  // A ledger made before these columns existed has no covenant fields to review.
+  const [older] = (await csv("lender_name,principal_outstanding\nNorth,500")).records;
+  expect(Object.keys(older!.fields).filter(field => covenantFields.includes(field))).toEqual([]);
 });
 
 it("keeps cached formulas out of drafts and marks ambiguous cells for manual review", async () => {

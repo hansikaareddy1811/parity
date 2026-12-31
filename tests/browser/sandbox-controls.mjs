@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 
-const origin = "http://localhost:3000";
+const origin = process.env.PARITY_URL || "http://localhost:3000";
 const prefix = "parity:sandbox:v1:";
 const plans = [
   { id: "sample-ev", name: "Sample EV", cash: [25, 0, 0], close: "86.20", rate: 600, months: 60,
@@ -181,7 +181,7 @@ async function manual(browser, plan) {
     await navigate(page, "capital");
     const npv = page.locator("tbody tr").first().locator("td").nth(2);
     const baselineNpv = await npv.textContent();
-    await input(page, "WACC sensitivity", 29.75);
+    await input(page, "Cost of capital (WACC)", 29.75);
     assert.notEqual(await npv.textContent(), baselineNpv);
     await button(page, "Reset WACC to 12%").click();
     assert.equal(await npv.textContent(), baselineNpv);
@@ -256,6 +256,164 @@ async function manual(browser, plan) {
   }
 }
 
+/** Proposals and lender terms are assumptions. They stay in this browser and leave the mission alone. */
+async function planning(browser) {
+  const context = await visitor(browser);
+  try {
+    const page = await open(context, "capital");
+    const plan = page.locator("#allocation");
+    const totals = () => plan.locator("dl").first().innerText();
+    const approved = () => plan.locator("tbody[data-action=approve] > tr:not([id]) td:first-child").allInnerTexts();
+    const amount = async (label, value) => {
+      await page.getByLabel(label, { exact: true }).fill(value);
+      await page.getByLabel(label, { exact: true }).press("Enter");
+    };
+    await button(page, "Add sample proposals").click();
+    assert.deepEqual(await approved(), ["Process Automation (Sample)", "Rooftop Solar (Sample)", "Regional Service Hub (Sample)"]);
+    const first = await totals();
+    assert.match(first, /13\.70[\s\S]*3\.70/);
+    await amount("Available investment budget", "7");
+    assert.deepEqual(await approved(), ["Regional Service Hub (Sample)"]);
+    await amount("Available investment budget", "7 crore");
+    assert.equal(await page.getByLabel("Available investment budget", { exact: true }).inputValue(), "7", "Text that is not an amount must not be applied");
+    await amount("Available investment budget", "");
+    assert.equal(await totals(), first);
+    await amount("Minimum cash reserve", "12");
+    assert.match(await page.locator("main").innerText(), /Available for proposals\s*₹6\.50 Cr/);
+    await amount("Minimum cash reserve", "0");
+    await input(page, "Maximum risk score", 9);
+    assert.equal(await plan.getByText(/above your limit/).count(), 0);
+    await input(page, "Maximum risk score", 7);
+
+    await button(plan, "Add proposal").click();
+    const dialog = page.getByRole("dialog");
+    await button(dialog, "Add proposal").click();
+    await dialog.getByText("Check the marked fields.").waitFor();
+    await dialog.getByLabel("Project name").fill("Loss Maker");
+    await dialog.getByLabel("Initial capex").fill("3");
+    await dialog.getByLabel("Operating life").fill("3");
+    await dialog.getByLabel("Year 1", { exact: true }).fill("0.5");
+    await button(dialog, "Copy the first year to every year").click();
+    assert.match(await dialog.getByLabel("Projected return").innerText(), /Payback\s*Not within its life/);
+    await button(dialog, "Add proposal").click();
+    await dialog.waitFor({ state: "hidden" });
+    await plan.locator("tbody[data-action=defer]").getByText("It adds no value at a discount rate of 12.00%.").first().waitFor();
+    assert.equal(await totals(), first, "A proposal without value must not change the plan");
+    await mission(page, 0);
+    await page.reload();
+    await plan.getByText("Loss Maker").waitFor();
+    assert.equal(await totals(), first);
+
+    await navigate(page, "debt");
+    const before = await kpis(page);
+    const lenders = page.getByRole("region", { name: "Terms by lender" });
+    const comparison = page.getByRole("region", { name: "Scenario comparison" });
+    assert.equal(await comparison.getByText("Not set", { exact: true }).count(), 18);
+    await lenders.getByRole("button", { name: /Western Mobility Finance/ }).click();
+    await button(lenders, "Set its own terms").click();
+    assert.deepEqual(await kpis(page), before, "Opening a lender's own terms must not change anything yet");
+    await input(page, "Moratorium", 6);
+    await input(page, "Extension", 24);
+    await input(page, "Restructuring fee", 1);
+    await page.getByText(/Relief ends after month 6/).waitFor();
+    await page.getByText(/more than closing cash|Closing cash is/).waitFor();
+    assert.equal(await comparison.getByText("Not set", { exact: true }).count(), 6);
+    const relieved = await kpis(page);
+    assert.notEqual(relieved[1], before[1]);
+    await save(page, "Moratorium plan");
+    await button(page.locator("main"), "Reset").click();
+    assert.deepEqual(await kpis(page), before);
+    await page.getByLabel("Load saved scenario").selectOption({ label: "Moratorium plan" });
+    assert.deepEqual(await kpis(page), relieved);
+    await navigate(page, "dossier");
+    await page.getByText("24-month extension, 6-month moratorium, 1.00% fee").first().waitFor();
+    await reset(page);
+    assert.equal(await storage(page, "sample-ev"), null);
+    await navigate(page, "capital");
+    await button(page, "Add sample proposals").waitFor();
+  } finally {
+    await context.close();
+  }
+}
+
+/** Horizon, prefill, actual weeks and the restructured schedule, then one cash claim made twice. */
+async function forecasting(browser) {
+  const context = await visitor(browser);
+  try {
+    const page = await open(context, "survival");
+    const ledger = page.getByRole("region", { name: "Weekly forecast" });
+    const initial = await kpis(page);
+    for (const weeks of [4, 26, 52, 13]) {
+      await button(page, weeks + " weeks").click();
+      assert.equal(await ledger.locator("tbody tr").count(), weeks);
+    }
+    assert.deepEqual(await kpis(page), initial);
+
+    await button(page, "Prefill from Verified Data").click();
+    assert.equal(await ledger.locator('[data-source="historical"]').count(), 26);
+    assert.equal(await ledger.locator('[data-source="contractual"]').count(), 13);
+    await button(page, "Edit week 3").click();
+    await page.getByLabel("Receipts", { exact: true }).fill("31");
+    assert.equal(await ledger.locator('[data-source="user"]').count(), 1);
+    await button(page, "Undo this week’s edits").click();
+    await button(page, "Use confirmed weeks").click();
+    assert.deepEqual(await kpis(page), initial);
+
+    const actuals = page.getByRole("region", { name: "Actual vs. forecast" });
+    await actuals.getByLabel("Actual Receipts").fill("25");
+    await actuals.getByLabel("Actual Outflows").fill("36");
+    assert.match(await actuals.getByRole("status").innerText(), /Receipts −2\.40 · Outflows \+2\.47 · Net −4\.87/);
+    await actuals.getByRole("button", { name: /Close week and roll forward/ }).click();
+    assert.equal((await kpis(page))[0], "₹7.50");
+    assert.equal(await ledger.locator("tbody tr").count(), 13);
+    await page.reload();
+    await actuals.getByRole("region", { name: "Completed weeks" }).waitFor();
+    assert.equal((await kpis(page))[0], "₹7.50");
+    await button(actuals, "Reopen last week").click();
+    assert.deepEqual(await kpis(page), initial);
+
+    assert.ok(await button(page, "Restructured Debt Plan").isDisabled());
+    await navigate(page, "debt");
+    const conflict = page.getByRole("alert", { name: "Cash Allocation Conflict" });
+    const lenders = page.getByRole("region", { name: "Terms by lender" });
+    await lenders.getByRole("button", { name: /Horizon Bridge Credit/ }).click();
+    await button(lenders, "Set its own terms").click();
+    await lenders.getByLabel("Principal prepayment").fill("12");
+    assert.equal(await conflict.count(), 0);
+    await navigate(page, "capital");
+    await button(page, "Add sample proposals").click();
+    await page.getByLabel("Minimum cash reserve", { exact: true }).fill("5");
+    await page.getByLabel("Available investment budget", { exact: true }).fill("7");
+    // 18.50 − 12.00 − 6.80 leaves −0.30, which is 5.30 below the reserve.
+    for (const route of ["capital", "debt", "radar"]) {
+      await navigate(page, route);
+      assert.match(await conflict.innerText(), /₹12\.00 Cr[\s\S]*₹6\.80 Cr[\s\S]*₹5\.30 Cr/, route);
+    }
+    const rail = page.locator('[data-instrument="health"]');
+    const positions = () => rail.locator("[data-pillar]").evaluateAll(nodes => nodes.map(node => node.dataset.position));
+    const combined = await positions();
+    await button(rail, "Baseline").click();
+    assert.notDeepEqual(await positions(), combined);
+    assert.equal(await rail.getByLabel("Baseline to combined turnaround").count(), 0);
+    await button(rail, "Combined").click();
+    assert.deepEqual(await positions(), combined);
+    assert.equal(await page.locator("#turnaround").getByText("Budgeted projects waiting for cash").count(), 1);
+
+    await navigate(page, "survival");
+    const contract = await kpis(page);
+    await button(page, "Restructured Debt Plan").click();
+    await page.getByText(/Prepayments and fees of ₹12\.00 Cr are paid in the week of 2025-04-01/).waitFor();
+    assert.notDeepEqual(await kpis(page), contract);
+    await button(page, "Contractual Debt Schedule").click();
+    assert.deepEqual(await kpis(page), contract);
+    await reset(page);
+    assert.equal(await storage(page, "sample-ev"), null);
+    assert.deepEqual(await kpis(page), initial);
+  } finally {
+    await context.close();
+  }
+}
+
 async function storageFault(browser, kind) {
   const context = await visitor(browser);
   try {
@@ -299,6 +457,8 @@ try {
     ...plans.map(plan => [plan.name + " manual rescue", () => manual(browser, plan)]),
     ...["denied", "quota", "damaged"].map(kind => [kind + " storage", () => storageFault(browser, kind)]),
     ["multi-tab sync and visitor isolation", () => crossTab(browser)],
+    ["capital planning and lender terms", () => planning(browser)],
+    ["forecast plan, actual weeks and cash conflict", () => forecasting(browser)],
   ];
   for (const [name, run] of runs) {
     try {

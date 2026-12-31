@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { baselineOverlay, computeSandbox, prepareSandbox } from "./compute";
+import { defaultForecast, type CapitalPlan, type ForecastPlan } from "@/lib/planning";
 import { activeKey, isDemoYear, isPresetId, parseOverlay, storageKey, yearKey } from "./overlay";
 import { presetForYear } from "./years";
 import { SOLVED_OVERLAYS } from "./presets";
@@ -136,6 +137,14 @@ function useController(isDemo: boolean) {
     change(s => ({ ...s, debtControls: { ...s.debtControls, ...partial } }));
   }
 
+  function updateCapitalPlan(capitalPlan: CapitalPlan) {
+    change(s => ({ ...s, capitalPlan }));
+  }
+
+  function updateForecast(partial: Partial<ForecastPlan>) {
+    change(s => ({ ...s, forecast: { ...defaultForecast, ...s.forecast, ...partial } }));
+  }
+
   function saveSandboxScenario(name: string) {
     const trimmed = name.trim();
     if (!trimmed || trimmed.length > 80 || overlay.savedScenarios.length >= 100) return false;
@@ -146,7 +155,11 @@ function useController(isDemo: boolean) {
   }
 
   function applySolvedTurnaround() {
-    change(s => ({ ...SOLVED_OVERLAYS[activePresetId], savedScenarios: s.savedScenarios, missionDismissed: s.missionDismissed }), true);
+    change(s => ({
+      ...SOLVED_OVERLAYS[activePresetId], capitalPlan: s.capitalPlan,
+      // The solved plan is measured on the confirmed schedule. Keep only the chosen horizon.
+      forecast: s.forecast && { ...defaultForecast, horizon: s.forecast.horizon }, savedScenarios: s.savedScenarios, missionDismissed: s.missionDismissed,
+    }), true);
   }
 
   function resetSandbox() { change(() => undefined, true); }
@@ -155,7 +168,7 @@ function useController(isDemo: boolean) {
   return {
     isDemo, activePresetId, switchPreset, year, years: state.years, switchYear, preset, workspace, computed, overlay, isSolved, resetVersion: state.resetVersion,
     overlays: state.overlays, storageError, updateSurvivalControls, setProjectDecision, updateDebtControls,
-    saveSandboxScenario, applySolvedTurnaround, resetSandbox, dismissMission,
+    updateCapitalPlan, updateForecast, saveSandboxScenario, applySolvedTurnaround, resetSandbox, dismissMission,
   };
 }
 

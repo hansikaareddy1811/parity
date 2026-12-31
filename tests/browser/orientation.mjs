@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 
 const browser = await chromium.launch({ channel: "chrome", headless: true });
-const context = await browser.newContext({ baseURL: "http://localhost:3000", viewport: {width: 1366, height: 768} });
+const target = process.env.PARITY_URL || "http://localhost:3000";
+const context = await browser.newContext({ baseURL: target, viewport: {width: 1366, height: 768} });
 const errors = [];
 context.setDefaultTimeout(12000);
 context.on("page", page => {
@@ -71,7 +72,7 @@ try {
   await home.getByRole("dialog").waitFor({state:"hidden"});
   await button(home,"Help").click();
   await home.getByRole("link",{name:"Back to Welcome Screen"}).click();
-  await home.waitForURL("http://localhost:3000/");
+  await home.waitForURL(target + "/");
   await home.getByRole("link",{name:"Skip to Radar"}).click();
   await home.waitForURL("**/radar");
   console.log("PASS demo launch, guide, modal nesting, clear, Escape, backdrop and navigation");

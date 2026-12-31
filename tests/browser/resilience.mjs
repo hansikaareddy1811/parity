@@ -5,12 +5,13 @@ import { extractText } from "unpdf";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 
+const target = process.env.PARITY_URL || "http://localhost:3000";
 const browser = await chromium.launch({ channel: process.env.HELIOS_BROWSER || "chrome", headless: true });
 const failures = [];
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const simulate = page => button(page.locator(".rail"), "Simulate Turnaround").click();
 async function check(name, path, test) {
-  const context = await browser.newContext({ baseURL: "http://localhost:3000", reducedMotion: "reduce" });
+  const context = await browser.newContext({ baseURL: target, reducedMotion: "reduce" });
   const page = await context.newPage();
   page.setDefaultTimeout(6500);
   const errors = [];
@@ -19,7 +20,7 @@ async function check(name, path, test) {
   await context.route("**/*", route => {
     const req = route.request();
     const { origin, pathname } = new URL(req.url());
-    if (origin === "http://localhost:3000" && (req.method() === "GET" || (req.method() === "POST" &&
+    if (origin === target && (req.method() === "GET" || (req.method() === "POST" &&
       (pathname.startsWith("/api/export/") || (pathname === "/api/upload" && req.headers()["x-parity-preview"] === "1"))))) {
       return route.continue();
     }
@@ -125,7 +126,7 @@ try {
       await field.press("Enter");
     }
     await page.getByRole("tab", { name: "Covenant Breach Monitor" }).click();
-    const row = page.locator("tbody tr").filter({ hasText: "DSCR" }).first();
+    const row = page.getByRole("tabpanel").locator("tbody tr").filter({ hasText: "DSCR" }).first();
     await row.waitFor();
     const description = await row.innerText();
     assert.match(description, /breach/i);

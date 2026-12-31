@@ -10,7 +10,7 @@ function Ledger({ table }: { table: Table }) {
         <thead>
           <tr>{table.columns.map(([label, width], index) => (
             <th key={label} scope="col" style={{ width: width + "%" }}
-              className={table.rows[0]?.[index]?.format === "text" ? styles.left : ""}>{label}</th>
+              className={!table.rows.length || table.rows[0]?.[index]?.format === "text" ? styles.left : ""}>{label}</th>
           ))}</tr>
         </thead>
         <tbody>

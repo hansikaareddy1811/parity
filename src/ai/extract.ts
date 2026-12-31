@@ -1,13 +1,17 @@
 import type { Config } from "@/lib/ai/request";
 import type { Extraction } from "@/lib/drafts";
 import { parseLedger, ParseError } from "./ledger";
-import { mapPdf, MappingError, readPdf } from "./pdf";
+import { manualDraft, mapPdf, MappingError, readPdf } from "./pdf";
+import type { Reading } from "@/lib/document-reading";
 
 export { mapPdf, MappingError, ParseError };
+type Options = { reading?: Reading; manual?: boolean; yearEnd?: string };
 
-export async function extractDocument(file: Uint8Array, format: "pdf" | "xlsx" | "csv", config?: Config, signal?: AbortSignal): Promise<Extraction> {
+export async function extractDocument(file: Uint8Array, format: "pdf" | "xlsx" | "csv", config?: Config, signal?: AbortSignal,
+  { reading, manual, yearEnd }: Options = {}): Promise<Extraction> {
   try {
-    if (format === "pdf") return await mapPdf(await readPdf(file), config, signal);
+    if (format === "pdf" && manual) return await manualDraft(file);
+    if (format === "pdf") return await mapPdf(await readPdf(file, reading), config, signal, yearEnd);
     return await parseLedger(file, format);
   } catch (error) {
     if (error instanceof MappingError || error instanceof ParseError) throw error;

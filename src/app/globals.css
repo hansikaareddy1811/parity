@@ -154,6 +154,7 @@ main > * { min-width: 0; }
 .page-title, .section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .page-context, .period { display: flex; align-items: center; gap: 9px; }
 .page-context { gap: 14px; font-size: 11px; color: var(--muted); }
+.page-context:has(a) { flex-wrap: wrap; row-gap: 8px; }
 .period { padding-right: 14px; border-right: 1px solid var(--line); color: var(--ink); }
 .year-picker { position: relative; display: inline-flex; flex: none; }
 .year-picker select {
@@ -207,6 +208,14 @@ main > * { min-width: 0; }
 .slider-range { position: absolute; height: 100%; background: var(--bronze); }
 .slider-thumb { display: block; width: 12px; height: 19px; border-radius: 1px; background: var(--ink); border: 1px solid var(--paper); }
 .slider-thumb::before { content: ""; display: block; width: 1px; height: 9px; background: var(--paper); margin: 4px auto; }
+.value-field { display: grid; align-content: start; gap: 7px; font-size: 13px; font-weight: 500; }
+.value-field > span { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 2px; background: var(--paper); padding-right: 10px; }
+.value-field > span:hover { border-color: var(--muted); }
+.value-field > span:has([aria-invalid]) { border-color: var(--bad); }
+.value-field input { flex: 1; min-width: 0; width: 100%; padding: 7px 10px; background: transparent; text-align: right; font: 600 13px var(--font-figures); font-variant-numeric: tabular-nums; }
+.value-field input::placeholder { font-weight: 400; color: var(--muted); }
+.value-field > span > span { font: 11px var(--font-figures); white-space: nowrap; }
+.save-draft { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; font-size: 12px; }
 .empty-workspace { padding: 42px; display: grid; gap: 16px; justify-items: start; }
 
 /* Radix drawer */

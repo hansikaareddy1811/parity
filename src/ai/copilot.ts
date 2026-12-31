@@ -3,10 +3,10 @@ import { z } from "zod";
 import type { Workspace } from "@/lib/workspace";
 import { ProviderError, runAI, type Config } from "@/lib/ai/request";
 import { getAIModel } from "./client";
+import { briefAnswer, missing, workspaceFacts } from "./copilot-brief";
 import { buildClaims, type Claims } from "./copilot-evidence";
 
 export const unavailable = "Co-Pilot could not reach the selected model. Check the connection and try again.";
-const missing = "That figure is not in your verified financial profile. Check the reporting period and confirmed records in Data Hub.";
 const response = z.strictObject({
   answers: z.array(z.strictObject({ template: z.string(), id: z.string() })).max(4),
 });
@@ -34,12 +34,23 @@ export function verifiedAnswers(claims: Claims, modelText: string): string[] {
   return [...lines];
 }
 
+// Broad answers read every ledger, so one foreign or staged row withholds all of them.
+function verifiedRecords({ company, loans, projects, survival, financialStatements, history }: Workspace) {
+  const own = (row: { companyId: string; isVerified: boolean }) => row.isVerified && row.companyId === company.id;
+  const cited = new Set(history.flatMap(period => Object.values(period.records)));
+  return loans.every(own) && projects.every(own) && (!survival || survival.companyId === company.id)
+    && financialStatements.filter(row => cited.has(row.id)).every(own);
+}
+
 function parseJSON(text: string): unknown {
   try { return JSON.parse(text); } catch { return null; }
 }
 
-export async function answerQuestion(workspace: Workspace, question: string, signal: AbortSignal, config?: Config | null) {
-  const claims = buildClaims(workspace, question);
+export async function answerQuestion(workspace: Workspace, question: string, signal: AbortSignal, config?: Config | null, earlier: readonly string[] = []) {
+  // Broad and follow-up questions need several records at once. Compose them here, so no model can drop or reword a figure.
+  const routed = verifiedRecords(workspace) ? briefAnswer(workspaceFacts(workspace), question, earlier) : { question };
+  if ("answer" in routed) return [routed.answer];
+  const claims = buildClaims(workspace, routed.question);
   if (!claims.length) return [missing];
   if (config === null) return verifiedAnswers(claims, JSON.stringify({ answers: claims.slice(0, 4).map(({ id, template }) => ({ id, template })) }));
   const snapshot = {
@@ -56,7 +67,7 @@ export async function answerQuestion(workspace: Workspace, question: string, sig
       const result = streamText({
         model: getAIModel(config, send),
         system: instructions + "\n" + json,
-        prompt: question,
+        prompt: routed.question,
         maxRetries: 0,
         maxOutputTokens: 1024,
         abortSignal,

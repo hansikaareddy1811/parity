@@ -13,9 +13,11 @@ const transport = new DefaultChatTransport({
   api: "/api/copilot",
   fetch: (url, options) => fetch(url, { ...options, redirect: "error" }),
   prepareSendMessagesRequest({ messages, body, headers }) {
-    // Chat history is for the reader only. Never include it as evidence.
-    const input = messages.at(-1)?.parts.find((part) => part.type === "text");
-    return { headers, body: { ...body, question: input?.text } };
+    // Earlier questions resolve "that loan". Answers stay in the browser and are never evidence.
+    const questions = messages.filter(message => message.role === "user")
+      .map(message => message.parts.find(part => part.type === "text")?.text.trim() ?? "");
+    const earlier = questions.slice(-5, -1).map(text => text.slice(0, 300).trim()).filter(Boolean);
+    return { headers, body: { ...body, question: questions.at(-1), ...(earlier.length && { earlier }) } };
   },
 });
 

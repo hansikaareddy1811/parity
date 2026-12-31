@@ -2,13 +2,14 @@ import { Readable } from "node:stream";
 import { inflateRawSync } from "node:zlib";
 import ExcelJS from "exceljs";
 import { z } from "zod";
+import { covenantFields, parseLimit } from "@/lib/covenants";
 import type { DraftRecord, Extraction } from "@/lib/drafts";
 
 /** Safe messages for the upload UI. Parser exceptions can contain actual cell text. */
 export class ParseError extends Error {}
 
 type Ledger = "loan" | "project";
-type Field = "text" | "money" | "rate" | "score" | "boolean" | "date" | "status";
+type Field = "text" | "money" | "rate" | "score" | "boolean" | "date" | "status" | "ratio";
 type Column = [key: string, heading: string, type: Field, width: number];
 
 // The very same columns drive the blank template and its import contract.
@@ -21,6 +22,11 @@ export const columns: Record<Ledger, Column[]> = {
     ["monthlyRepayment", "Monthly repayment (INR crore)", "money", 25],
     ["maturityDate", "Maturity date (YYYY-MM-DD)", "date", 22],
     ["collateralDesc", "Collateral description", "text", 38],
+    // Older ledgers without these columns still import. A blank cell means no covenant.
+    ["minDscr", "Minimum DSCR (optional)", "ratio", 20],
+    ["maxDebtToEquity", "Maximum debt to equity (optional)", "ratio", 22],
+    ["minCurrentRatio", "Minimum current ratio (optional)", "ratio", 22],
+    ["minInterestCoverage", "Minimum interest coverage (optional)", "ratio", 24],
   ],
   project: [
     ["name", "Project name", "text", 32],
@@ -44,6 +50,8 @@ const validations: Partial<Record<Field, ExcelJS.DataValidation>> = {
   score: { type: "whole", operator: "between", formulae: [1, 10], error: "Enter an integer from 1 to 10." },
   rate: { type: "decimal", operator: "between", formulae: [-999999.9999, 999999.9999],
     showInputMessage: true, prompt: "For a rate of 8.5%, enter 8.5.", error: "Enter a numeric percentage." },
+  ratio: { type: "decimal", operator: "between", formulae: [0.0001, 9999.9999],
+    showInputMessage: true, prompt: "For a covenant of 1.25x, enter 1.25. Leave blank if there is none.", error: "Enter a multiple such as 1.25." },
 };
 
 export async function ledgerTemplate(kind: Ledger) {
@@ -77,11 +85,17 @@ export async function ledgerTemplate(kind: Ledger) {
   return new Uint8Array(await workbook.xlsx.writeBuffer());
 }
 
+/** The same contract as a header-only CSV for tools that do not read workbooks. */
+export function ledgerCsv(kind: Ledger) {
+  return new TextEncoder().encode("\uFEFF" + columns[kind].map(([, header]) => header).join(",") + "\r\n");
+}
+
 // No floating-point round trip. Accept only unambiguous Indian or western grouping.
 export function parsePrinted(text: string, type: Field): string | null {
   const value = text.trim();
   if (!value || value.startsWith("=")) return null;
   if (type === "text") return value;
+  if (type === "ratio") return parseLimit(value);
   if (type === "date") return z.iso.date().safeParse(value).data ?? null;
   if (type === "boolean") {
     if (/^(yes|true|secured|1)$/i.test(value)) return "true";
@@ -213,6 +227,8 @@ export async function parseLedger(file: Uint8Array, format: "xlsx" | "csv"): Pro
     const record: DraftRecord = { kind, fields: {} };
     let populated = false;
     for (const { key, type, index, label } of fields) {
+      // The review adds an absent covenant column as an optional blank.
+      if (!index && covenantFields.includes(key)) continue;
       const cell = index ? row.getCell(index) : null;
       const header = index ? sheet.getRow(1).getCell(index).text : label;
       const location = !cell ? `Row ${number}, missing ${label}`

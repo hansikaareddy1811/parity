@@ -5,7 +5,9 @@ import { computeSandbox } from "../compute";
 import { isDemoYear, storageKey, yearKey } from "../overlay";
 import { SANDBOX_PRESETS, SOLVED_OVERLAYS } from "../presets";
 import { demoYears, presetIds } from "../types";
-import { presetForYear } from "../years";
+import { analyzeTrends } from "@/engine/trends";
+import { historyFor, presetHistory } from "../history";
+import { presetCloses, presetForYear } from "../years";
 
 const balances = {
   "sample-ev": { FY24: 1034, FY25: 1300, FY26: 1240 },
@@ -47,4 +49,32 @@ it("retains FY25 saves and isolates the other years", () => {
   });
   expect(new Set(keys).size).toBe(keys.length);
   for (const invalid of ["FY99", null, "__proto__", "2025"]) expect(isDemoYear(invalid)).toBe(false);
+});
+
+describe.each(presetIds)("%s history", id => {
+  it("adds a valid comparison year and never shows a year after the selected one", () => {
+    const [prior] = presetCloses(id, "FY26");
+    const { company, survivalProfile, ...rows } = prior!;
+    const db = { ...rows, companies: [company], survivalProfiles: [survivalProfile], uploadedDocuments: [], scenarios: [], auditLogs: [] };
+    expect(validateDatabase(db)).toEqual(db);
+    expect(computeSandbox(prior!).base.debtPosition.status).toBe("balanced");
+    const labels = (year: typeof demoYears[number]) => presetHistory(id, year).map(row => row.label);
+    expect(labels("FY24")).toEqual(["FY23", "FY24"]);
+    expect(labels("FY25")).toEqual(["FY23", "FY24", "FY25"]);
+    expect(labels("FY26")).toEqual(["FY23", "FY24", "FY25", "FY26"]);
+    expect(historyFor(company.id, "FY25")).toBe(presetHistory(id, "FY25"));
+  });
+  it("ends each history on the grade and ratios Radar shows", () => {
+    for (const year of demoYears) {
+      const latest = analyzeTrends(presetHistory(id, year)).years.at(-1)!;
+      const { scorecard } = computeSandbox(presetForYear(id, year));
+      expect(latest.distressGrade).toBe(scorecard.distressGrade);
+      expect(latest.values.dscr).toBe(scorecard.ratios.dscr);
+      expect(latest.values.netMarginPct).toBe(scorecard.ratios.netMarginPct);
+    }
+  });
+});
+
+it("has no history for a company outside the demo", () => {
+  expect(historyFor("unknown", "FY25")).toEqual([]);
 });

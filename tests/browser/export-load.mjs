@@ -28,7 +28,7 @@ const jobs = Array.from({ length: 50 }, (_, i) => {
 });
 
 async function request(job, format) {
-  const response = await fetch("http://localhost:3000/api/export/" + format, {
+  const response = await fetch((process.env.PARITY_URL || "http://localhost:3000") + "/api/export/" + format, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(job), signal: AbortSignal.timeout(60000),
   });
   assert.equal(response.status, 200, job.scenarioName + " " + format);
@@ -46,7 +46,7 @@ try {
     const { workspace, computed, scenarioName } = jobs[i];
     const book = new ExcelJS.Workbook();
     await book.xlsx.load(data);
-    assert.equal(book.worksheets.length, 4);
+    assert.equal(book.worksheets.length, 8);
     for (const sheet of book.worksheets) {
       assert.ok(sheet.getCell("A3").text.startsWith(workspace.company.name));
       assert.ok(sheet.getCell("A4").text.endsWith(scenarioName));
@@ -62,14 +62,15 @@ try {
   for (const [i, bytes] of pdfs.entries()) {
     const { workspace, computed, scenarioName } = jobs[i];
     const { text } = await extractText(bytes, { mergePages: false });
-    assert.equal(text.length, 4);
-    for (const page of text) {
-      const content = page.replace(/\s+/g, " ");
+    // A section can run over several pages. The page header carries its number.
+    const section = number => text.filter(page => page.match(/TURNAROUND DOSSIER\s+\/[^/]+\/\s+(\d\d)/)?.[1] === number).join(" ").replace(/\s+/g, " ");
+    for (let n = 1; n <= 8; n++) {
+      const content = section("0" + n);
       assert.ok(content.includes(scenarioName));
       assert.ok(content.includes(workspace.company.name));
     }
-    assert.ok(text[3].includes(num(computed.debt.after.totalDebt)));
-    assert.ok(text[3].includes(num(computed.debt.after.monthlyDebtService)));
+    assert.ok(section("04").includes(num(computed.debt.after.totalDebt)));
+    assert.ok(section("04").includes(num(computed.debt.after.monthlyDebtService)));
   }
   console.log("PASS", sheets.length, "workbooks and", pdfs.length, "PDFs exported concurrently across all three presets");
 } finally {

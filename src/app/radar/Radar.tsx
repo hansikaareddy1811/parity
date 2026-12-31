@@ -1,20 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { presetHistory } from "@/sandbox/history";
 import { useSandbox } from "@/sandbox/SandboxProvider";
 import { PrecisionDatumRail } from "@/components/radar/PrecisionDatumRail";
 import { pillars as groups, railReadings, type RailReading } from "@/lib/datum-rail";
 import Link from "next/link";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { ArrowUpRight, ChevronDown, CircleAlert, Info, TriangleAlert } from "lucide-react";
+import { CashConflict } from "@/components/pilot/CashConflict";
 import { SectionTitle } from "@/components/pilot/Panel";
-import type { HealthScorecard, IndicatorStatus } from "@/engine/ratios";
+import { TurnaroundSummary } from "@/components/pilot/Turnaround";
+import type { TurnaroundView } from "@/lib/turnaround";
+import { sandboxTurnaround } from "@/sandbox/compute";
+import type { PartialScorecard } from "@/engine/partial";
+import type { IndicatorStatus } from "@/engine/ratios";
 import type { RedFlag } from "@/engine/red-flags";
 import { money, multiple, pct } from "@/lib/format";
+import type { HistoryPeriod } from "@/lib/prepare-workspace";
+import { Trends } from "./Trends";
 import styles from "./radar.module.css";
 
 type Group = keyof typeof groups;
-type Metric = keyof HealthScorecard["ratios"];
+type Metric = keyof PartialScorecard["ratios"];
 const tone = { healthy: "good", watch: "watch", distressed: "bad" };
 const signals = { healthy: "Healthy", watch: "Watch", distressed: "Distressed" };
 const groupKeys = Object.keys(groups) as Group[];
@@ -38,7 +46,8 @@ const metrics: Record<Metric, [Group, string, (value: number | null) => string, 
   dscr: ["debtServicing", "DSCR", multiple, "Operating cash flow ÷ (monthly loan payments × 12)"],
 };
 
-function StatusTag({ status }: { status: IndicatorStatus }) {
+function StatusTag({ status }: { status: IndicatorStatus | null }) {
+  if (!status) return <span className={styles.tag + " " + styles.required}><span className="dot" /><span className={styles.statusLabel}>Data required</span></span>;
   return (
     <span className={`${styles.tag} ${tone[status]}`}>
       <span className="dot" /><span className={styles.statusLabel}>{signals[status]}</span>
@@ -55,7 +64,7 @@ const actions: Record<string, string> = {
   "underperforming-capital": "Evaluate exits",
 };
 
-function FlagFeed({ flags }: { flags: RedFlag[] }) {
+function FlagFeed({ flags, locked }: { flags: RedFlag[]; locked: string[] }) {
   const [filter, setFilter] = useState<"all" | RedFlag["severity"]>("all");
   const visible = flags.filter((flag) => filter === "all" || flag.severity === filter);
   return (
@@ -88,7 +97,9 @@ function FlagFeed({ flags }: { flags: RedFlag[] }) {
           </Link>
         </article>
       ))}
-      {!visible.length && <p className="muted p-5">No flags at this severity.</p>}
+      {!visible.length && <p className="muted p-5">{locked.length && !flags.length
+        ? "No flags in the verified records so far." : "No flags at this severity."}</p>}
+      {locked.length > 0 && <p className={styles.checks}>Not checked until their records are verified: {locked.join(", ")}.</p>}
     </section>
   );
 }
@@ -112,7 +123,7 @@ function Formula({ label, formula }: { label: string; formula: string }) {
 
 function RatioLedger({ score, group, setGroup, dscr }: {
   dscr: string;
-  score: HealthScorecard; group: string; setGroup: (group: string) => void;
+  score: PartialScorecard; group: string; setGroup: (group: string) => void;
 }) {
   return (
     <section className="panel" id="ratio-ledger" tabIndex={-1} aria-label="Financial ratios">
@@ -139,7 +150,7 @@ function RatioLedger({ score, group, setGroup, dscr }: {
                   <tr key={key}>
                     <td>{groups[category]}</td>
                     <td className="left">{label} <Formula label={label} formula={description} /></td>
-                    <td>{key === "dscr" ? dscr : format(score.ratios[key])}</td>
+                    <td>{key === "dscr" && score.indicators.debtServicing ? dscr : format(score.ratios[key])}</td>
                     <td><StatusTag status={score.indicators[category]} /></td>
                   </tr>
                 );
@@ -152,18 +163,31 @@ function RatioLedger({ score, group, setGroup, dscr }: {
   );
 }
 
-export function Radar(props: { score: HealthScorecard; flags: RedFlag[]; readings: RailReading[] }) {
-  const { isDemo, computed } = useSandbox();
+export function Radar(props: { score: PartialScorecard; flags: RedFlag[]; readings: RailReading[]; history: HistoryPeriod[];
+  /** The private plan and its readings. The demo derives its own from the live simulation. */
+  view: TurnaroundView; projected: RailReading[] }) {
+  const { isDemo, computed, activePresetId, year } = useSandbox();
   const score = isDemo ? computed.scorecard : props.score;
   const readings = isDemo
     ? railReadings(score, computed.base.statement, computed.debt, computed.refinancedPrincipal)
     : props.readings;
   const dscr = readings.find(row => row.id === "debtServicing")!.live;
   const flags = isDemo ? computed.flags : props.flags;
+  const history = isDemo ? presetHistory(activePresetId, year) : props.history;
   const [group, setGroup] = useState("all");
+  const view = useMemo(() => isDemo ? sandboxTurnaround(computed) : props.view, [isDemo, computed, props.view]);
+  // The demo opens on its live simulation. A private profile opens on the verified records.
+  const [choice, choose] = useState<boolean | null>(null);
+  const simulating = view.hasPlan && (choice ?? isDemo);
+  const baseline = isDemo ? railReadings(computed.base.scorecard, computed.base.statement, { after: computed.debt.before,
+    covenants: computed.debt.covenants.map(row => ({ ...row, afterStatus: row.beforeStatus })) }) : props.readings;
   return <>
-    <PrecisionDatumRail readings={readings} solved={isDemo && computed.isSolved} onSelect={setGroup} />
-    <FlagFeed flags={flags} />
+    <CashConflict allocation={view.allocation} />
+    <PrecisionDatumRail readings={simulating ? isDemo ? readings : props.projected : baseline} solved={isDemo && computed.isSolved && simulating} onSelect={setGroup}
+      turnaround={view.hasPlan ? { view, baseline, simulating, onChange: choose } : undefined} />
+    <TurnaroundSummary view={view} demo={isDemo} />
+    <FlagFeed flags={flags} locked={readings.filter(row => !row.status).map(row => row.name)} />
+    <Trends key={history.at(-1)?.label} history={history} isDemo={isDemo} />
     <RatioLedger dscr={dscr} score={score} group={group} setGroup={setGroup} />
   </>;
 }

@@ -31,7 +31,7 @@ async function completeReport(blob: Blob, format: "pdf" | "excel") {
 }
 
 function postProjection(url: string, { computed, scenarioName }: SandboxSelection, signal: AbortSignal) {
-  // Send only this projection. Other locally saved proposals stay in the browser.
+  // Send only the choices this report prints. Other saved scenarios stay in the browser.
   const { workspace, overlay, scorecard, portfolio, survival, debt } = computed;
   return fetch(url, {
     method: "POST", signal,

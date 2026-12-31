@@ -52,8 +52,11 @@ npx tsc --noEmit
 npm run lint
 npm run build
 npm run test:regression
+npm run test:benchmark
 npm run test:browser
 ```
+
+`test:benchmark` follows messy inputs from end to end without a network or a paid API. It covers multi-year tables in lakhs, crores and other units, scanned and sparse pages, debt that does not reconcile, all 64 combinations of the six records, the Co-Pilot questions, and one annual report from upload to the board pack. The model is replaced by a fixture that cites printed figures, including wrong ones.
 
 For the demo suites, start the local production build with `npm run start -- --hostname 127.0.0.1 --port 3000`. In another terminal in the same repository run the following commands.
 
@@ -61,6 +64,8 @@ For the demo suites, start the local production build with `npm run start -- --h
 npm run test:sandbox
 npm run test:export-load
 ```
+
+Set `PARITY_URL` to test a server on another address.
 
 The sandbox command runs the SVG Datum Rail, WebGL debt balance and offline Co-Pilot journeys, the [manual control and storage cases](../tests/browser/sandbox-controls.mjs), and the [failure and retry cases](../tests/browser/resilience.mjs). The two latter scripts also accept the `HELIOS_BROWSER` environment variable for a locally installed Chromium channel.
 

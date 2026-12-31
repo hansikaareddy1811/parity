@@ -1,45 +1,82 @@
 "use client";
 
-import { Fragment, useMemo, useOptimistic, useState, useTransition } from "react";
+import { Fragment, useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { ArrowUpRight, ChevronDown, RotateCcw } from "lucide-react";
+import { ArrowUpRight, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useSandbox } from "@/sandbox/SandboxProvider";
-import { updateProjectDecision } from "@/app/actions/capital";
+import { saveCapitalPlan, updateProjectDecision } from "@/app/actions/capital";
+import { CashConflict } from "@/components/pilot/CashConflict";
 import { ControlSlider, Kpi, SectionTitle } from "@/components/pilot/Panel";
+import { useDraft } from "@/components/pilot/useDraft";
+import type { AllocationLimits, ProjectRecommendation } from "@/engine/allocation";
 import { evaluatePortfolio, type ProjectDTO, type ProjectEvaluation } from "@/engine/capital";
+import { actionTone, projectReason, projectReasons, years } from "@/lib/capital-copy";
 import { money, num, pct } from "@/lib/format";
+import { defaultWacc, emptyPlan, type CapitalPlan } from "@/lib/planning";
+import { workspaceTurnaround, type PlanData } from "@/lib/turnaround";
+import { sandboxTurnaround } from "@/sandbox/compute";
+import { sampleProposals } from "@/sandbox/proposals";
+import { Allocation } from "./Allocation";
+import { Limits } from "./Limits";
 import styles from "./capital.module.css";
 
 type Decision = ProjectDTO["decision"];
 const options = ["continue", "review", "exit"] as const;
-const verdictTone = { continue: "good", review: "watch", exit: "bad" };
 const filters = ["All", "Performing", "Underperforming"];
-const defaultWacc = 12;
+const beyondLedger = "Beyond 5 years";
+type Exit = CapitalPlan["exits"][string];
+const noExit: Exit = { costPct: 0, months: 0 };
 
-function ProjectDetail({ project }: { project: ProjectEvaluation }) {
-  return (
+function ProjectDetail({ project, review, limits, exit, onExit }: {
+  project: ProjectEvaluation; review: ProjectRecommendation; limits: AllocationLimits; exit: Exit; onExit: (terms: Exit) => void;
+}) {
+  return (<div className={styles.detail}>
+    <ul className={styles.reasons}>{projectReasons(review, project, limits).map(reason => <li key={reason}>{reason}</li>)}</ul>
     <dl className={styles.details}>
+      <div><dt>5-year verdict</dt><dd className="capitalize">{project.verdict}</dd></div>
+      <div><dt>Payback</dt><dd>{years(review.paybackYears, beyondLedger)}</dd></div>
+      <div><dt>Discounted payback</dt><dd>{years(review.discountedPaybackYears, beyondLedger)}</dd></div>
       <div><dt>Target return</dt><dd>{pct(project.expectedReturnPct)}</dd></div>
       <div><dt>Actual return</dt><dd>{pct(project.actualReturnPct)}</dd></div>
       <div><dt>5-year ROI</dt><dd>{pct(project.roiPct)}</dd></div>
       <div><dt>Annual net cash</dt><dd>{money(project.annualNetCashFlow)} Cr</dd></div>
       <div><dt>Remaining capex</dt><dd>{money(project.remainingCapex)} Cr</dd></div>
       <div><dt>Strategic importance</dt><dd>{project.strategicImportance}/10</dd></div>
+      <div><dt>Net sale proceeds</dt><dd>{money(review.netProceeds)} Cr</dd></div>
     </dl>
-  );
+    <div className={styles.exitTerms}>
+      <ControlSlider label="Exit cost" min={0} max={100} unit="%" value={exit.costPct}
+        onChange={costPct => onExit({ ...exit, costPct })} />
+      <ControlSlider label="Time to sell" min={0} max={60} unit=" months" value={exit.months}
+        onChange={months => onExit({ ...exit, months })} />
+      <p className="muted">Exit cost is a share of the sale value. Both assumptions change this recommendation only. The dossier and Co-Pilot use the 5-year verdict.</p>
+    </div>
+  </div>);
 }
 
-export default function CapitalPanel({ projects }: { projects: ProjectDTO[] }) {
-  const sandbox = useSandbox();
-  return <Portfolio key={sandbox.resetVersion} projects={sandbox.isDemo ? sandbox.workspace.projects : projects} />;
+/** The visitor's browser holds a demo plan. A private plan stays a draft until it is saved. */
+function usePlan(data: PlanData) {
+  const { isDemo, overlay, updateCapitalPlan } = useSandbox();
+  const { plan: draft, change, save, status } = useDraft(data.capitalPlan, (revision, plan) => saveCapitalPlan(data.company.id, revision, plan));
+  const plan = isDemo ? overlay.capitalPlan ?? emptyPlan : draft;
+  return { plan, change: isDemo ? (next: Partial<CapitalPlan>) => updateCapitalPlan({ ...plan, ...next }) : change, save, status };
 }
 
-function Portfolio({ projects }: { projects: ProjectDTO[] }) {
-  const { isDemo, computed, setProjectDecision } = useSandbox();
-  const [wacc, setWacc] = useState(defaultWacc);
+type PanelProps = { data: PlanData; focus: string | null };
+
+/** A linked project opens expanded. The decision stays with the reader. */
+export default function CapitalPanel(props: PanelProps) {
+  return <Portfolio key={useSandbox().resetVersion} {...props} />;
+}
+
+function Portfolio({ data, focus }: PanelProps) {
+  const { isDemo, computed, workspace, setProjectDecision } = useSandbox();
+  const projects = isDemo ? workspace.projects : data.projects;
+  const { plan, change, save: savePlan, status } = usePlan(data);
+  const wacc = plan.waccPct;
   const [filter, setFilter] = useState("All");
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(focus);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
@@ -48,6 +85,16 @@ function Portfolio({ projects }: { projects: ProjectDTO[] }) {
   );
   const portfolio = useMemo(() => isDemo && wacc === defaultWacc
     ? computed.portfolio : evaluatePortfolio(choices, wacc), [isDemo, computed.portfolio, choices, wacc]);
+  // Debt Lab draws on the shared cash first, so no recommendation here spends the same money again.
+  const view = useMemo(() => {
+    const live = { projects: choices, portfolio, capital: plan };
+    return isDemo ? sandboxTurnaround(computed, live) : workspaceTurnaround(data, live);
+  }, [isDemo, computed, data, choices, portfolio, plan]);
+  const { limits, position, claims: { review, allocation } } = view;
+  const recommended = new Map(review.recommendations.map(row => [row.projectId, row]));
+  useEffect(() => {
+    if (focus) document.getElementById("detail-" + focus)?.previousElementSibling?.scrollIntoView({ block: "center" });
+  }, [focus]);
   const visible = portfolio.projects.filter((row) =>
     filter === "All" || row.performing === (filter === "Performing")
   );
@@ -76,34 +123,27 @@ function Portfolio({ projects }: { projects: ProjectDTO[] }) {
 
   return (
     <>
-      <div className="kpi-grid">
+      <CashConflict allocation={view.allocation} current="/capital" />
+      {projects.length > 0 && <div className="kpi-grid">
         <Kpi label="Total capital invested" value={money(portfolio.totalInvested)} detail="Capital deployed to date" />
         <Kpi label="Performing" value={portfolio.performingCount} tone="good" detail="At or above target return" />
         <Kpi label="Underperforming" value={portfolio.underperformingCount} tone="watch" detail="Below target return" />
         <Kpi label="Freed cash from exits" value={money(portfolio.freedCashFromExits)}
           tone={portfolio.freedCashFromExits ? "good" : undefined}
           detail={<Link href="/debt" className={styles.link}>Open Debt Lab <ArrowUpRight size={13} /></Link>} />
-      </div>
+      </div>}
+      <Limits plan={plan} allocation={allocation} position={position} planned={Number(view.impact.cashFromBalance) > 0} demo={isDemo} status={status} onChange={change} onSave={savePlan} />
 
-      <Tabs.Root value={filter} onValueChange={setFilter} className={styles.portfolio}>
-        <section className={"panel " + styles.controls} aria-label="Portfolio controls">
-          <div className={styles.sensitivity}>
-            <ControlSlider label="WACC sensitivity" value={wacc} min={0} max={30} step={0.25}
-              unit="%" onChange={setWacc} />
-            <button type="button" className="btn" disabled={wacc === defaultWacc}
-              onClick={() => setWacc(defaultWacc)} aria-label="Reset WACC to 12%">
-              <RotateCcw size={13} /> Reset
-            </button>
-          </div>
-          <Tabs.List aria-label="Filter by project performance" className={"tabs " + styles.filters}>
-            {filters.map((label) => <Tabs.Trigger key={label} value={label}>{label}</Tabs.Trigger>)}
-          </Tabs.List>
-        </section>
-
-        <Tabs.Content key={filter} value={filter} className="panel">
-          <SectionTitle title="Project performance" count={visible.length}>
+      {projects.length > 0 && <Tabs.Root value={filter} onValueChange={setFilter} className="panel">
+        <SectionTitle title="Project performance" count={visible.length}>
+          <div className={styles.saving}>
             <span className="eyebrow muted">5-year horizon · ₹ Cr</span>
-          </SectionTitle>
+            <Tabs.List aria-label="Filter by project performance" className={"tabs " + styles.filters}>
+              {filters.map((label) => <Tabs.Trigger key={label} value={label}>{label}</Tabs.Trigger>)}
+            </Tabs.List>
+          </div>
+        </SectionTitle>
+        <Tabs.Content key={filter} value={filter}>
           {isDemo && wacc !== defaultWacc && <p className={styles.notice}>
             Sensitivity preview · The mission and dossier use the baseline WACC of <span className="mono">12%</span>.
           </p>}
@@ -119,13 +159,14 @@ function Portfolio({ projects }: { projects: ProjectDTO[] }) {
                   <th scope="col">IRR</th>
                   <th scope="col">ROIC</th>
                   <th scope="col">Risk</th>
-                  <th scope="col" className="left">Verdict</th>
+                  <th scope="col" className="left">Recommendation</th>
                   <th scope="col" className="left">Decision</th>
                 </tr>
               </thead>
               <tbody>
-                {visible.map((row) => (
-                  <Fragment key={row.id}>
+                {visible.map((row) => {
+                  const advice = recommended.get(row.id)!;
+                  return <Fragment key={row.id}>
                     <tr>
                       <td>
                         <button type="button" className={styles.project} aria-expanded={expanded === row.id}
@@ -146,7 +187,8 @@ function Portfolio({ projects }: { projects: ProjectDTO[] }) {
                       <td>{pct(row.roicPct)}{row.roicBasis === "preTaxCashProxy" ? "*" : ""}</td>
                       <td>{row.riskScore}<span className="muted">/10</span></td>
                       <td className="left">
-                        <span className={styles.verdict + " " + verdictTone[row.verdict]}>{row.verdict}</span>
+                        <span className={styles.verdict + " " + actionTone[advice.action]}>{advice.action}</span>
+                        <span className={styles.reason}>{projectReason(advice)}</span>
                       </td>
                       <td className="left">
                         <div role="group" aria-label={row.name + " decision"} className={styles.decision}>
@@ -160,10 +202,11 @@ function Portfolio({ projects }: { projects: ProjectDTO[] }) {
                       </td>
                     </tr>
                     <tr id={"detail-" + row.id} hidden={expanded !== row.id}>
-                      <td colSpan={8}><ProjectDetail project={row} /></td>
+                      <td colSpan={8}><ProjectDetail project={row} review={advice} limits={limits} exit={plan.exits[row.id] ?? noExit}
+                        onExit={terms => change({ exits: { ...plan.exits, [row.id]: terms } })} /></td>
                     </tr>
-                  </Fragment>
-                ))}
+                  </Fragment>;
+                })}
                 {!visible.length && (
                   <tr><td colSpan={8} className="muted">
                     {projects.length ? "No projects match this filter." : "No verified projects are available."}
@@ -175,11 +218,12 @@ function Portfolio({ projects }: { projects: ProjectDTO[] }) {
           <div className={"muted " + styles.footnote}>
             <span>{hasProxies && "* ROIC uses pre-tax cash flow on deployed capital."}</span>
             <span role="status" aria-live="polite">
-              {pending ? "Saving decision…" : message || "Only selected exits release cash to the Debt Lab."}
+              {pending ? "Saving decision…" : message || "Only selected exits release cash to the Debt Lab, at the ledger's sale value before exit costs."}
             </span>
           </div>
         </Tabs.Content>
-      </Tabs.Root>
+      </Tabs.Root>}
+      <Allocation plan={plan} allocation={allocation} samples={isDemo ? sampleProposals : []} onChange={change} />
     </>
   );
 }

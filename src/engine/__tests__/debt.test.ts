@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { debtMatchesLedger, ledgerPrincipal, remainingMonths, simulateDebt, type CovenantDTO, type DebtScenarioInput } from "../debt";
+import { debtMatchesLedger, ledgerPrincipal, remainingMonths, simulateDebt, simulateRefinancing, type CovenantDTO, type DebtScenarioInput } from "../debt";
 import { evaluatePortfolio } from "../capital";
 import { simulateSurvival } from "../survival";
 import { calculateRatios } from "../ratios";
@@ -18,6 +18,30 @@ const hurdles: CovenantDTO[] = [
   { loanId: "term", metric: "INTEREST_COVERAGE", operator: "GTE", thresholdValue: "12.5" },
 ];
 const loan = healthyLoans[0]!;
+
+describe("terms for a single facility", () => {
+  const terms = { ...baseline, rateReductionBps: 100, tenureExtensionMonths: 24 };
+  it("changes only the selected facility and leaves every other repayment at its contract", () => {
+    const target = demoLoans[0]!;
+    const one = simulateDebt(demoLoans, demoCovenants, demoStatement, { ...terms, loanId: target.id });
+    const all = simulateDebt(demoLoans, demoCovenants, demoStatement, terms);
+    for (const row of one.allocations) {
+      const everywhere = all.allocations.find(item => item.loanId === row.loanId)!;
+      if (row.loanId === target.id) expect(row).toEqual(everywhere);
+      else expect([row.afterMonthlyPayment, row.afterRatePct]).toEqual([row.beforeMonthlyPayment, row.beforeRatePct]);
+    }
+    expect(Number(one.after.monthlyDebtService)).toBeGreaterThan(Number(all.after.monthlyDebtService));
+    expect(simulateDebt(demoLoans, demoCovenants, demoStatement, { ...terms, loanId: null })).toEqual(all);
+  });
+  it("rejects a facility outside the ledger", () => {
+    expect(() => simulateDebt(demoLoans, demoCovenants, demoStatement, { ...terms, loanId: "gone" })).toThrow("unknown loan");
+  });
+  it("moves scheduled principal beyond the year only when every facility is extended", () => {
+    const moved = (loanId?: string) => simulateRefinancing(demoLoans, demoCovenants, demoStatement, { ...terms, loanId }, 40).refinancedPrincipal;
+    expect(moved()).toBe(40);
+    expect(moved(demoLoans[0]!.id)).toBe(0);
+  });
+});
 
 describe("debt service and covenants", () => {
   it("anchors verified obligations to the reporting period and reconciles principal", () => {

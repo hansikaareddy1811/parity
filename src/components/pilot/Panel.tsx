@@ -7,10 +7,10 @@ import { demoYears } from "@/sandbox/types";
 import { CalendarDays, ChevronDown, Database } from "lucide-react";
 import Link from "next/link";
 
-function ReportingPeriod({ period }: { period: string }) {
+function ReportingPeriod({ period }: { period: string | null }) {
   const { isDemo, year, switchYear } = useSandbox();
   // Private profiles have one current, verified schedule and loan ledger.
-  if (!isDemo) return <span className="period"><CalendarDays size={15} aria-hidden />{period} · Consolidated</span>;
+  if (!isDemo) return <span className="period"><CalendarDays size={15} aria-hidden />{period ? period + " · Consolidated" : "Period not verified"}</span>;
   return (
     <div className="period">
       <label className="year-picker" title="Financial year · Synthetic demo">
@@ -26,7 +26,7 @@ function ReportingPeriod({ period }: { period: string }) {
 }
 
 export function PageTitle({ title, period, children }: {
-  title: string; period: string; children?: ReactNode;
+  title: string; period: string | null; children?: ReactNode;
 }) {
   return (
     <header className="page-title">
@@ -44,8 +44,8 @@ export function EmptyWorkspace() {
   return (
     <div className="empty-workspace panel">
       <Database size={26} />
-      <h1>Verified profile required</h1>
-      <p>Check the statement period, loan balances and weekly schedule in Data Hub.</p>
+      <h1>No company selected</h1>
+      <p>Add a company in Data Hub. Each module opens when you confirm its records.</p>
       <Link href="/data" className="btn">Open Data Hub</Link>
     </div>
   );

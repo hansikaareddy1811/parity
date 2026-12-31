@@ -37,7 +37,7 @@ All nine financial tables have a generated UUID primary key. Each foreign key ca
 - **Timestamp with time zone** `created_at`
 - **JSONB** `raw_extracted_json` separates local parser evidence from the Zod-validated draft. Preserve the original strings and source locations from `exceljs` or `unpdf` alongside the mapped records with `is_verified: false`.
 
-The local adapter stores private originals under `.data/uploads/<company-id>/<digest>`. File locators are internal. Each document stores its format, content digest, revision, source evidence, original response and editable draft rows separately. The row kind distinguishes the two ledgers and three statement types. A successful draft enters `needs_review`. A failed PDF mapping retains local text for retry. Confirmation checks the document revision and the verified company snapshot before publishing any rows. A document status never grants access to its figures.
+The local adapter stores private originals under `.data/uploads/<company-id>/<digest>`. File locators are internal. Each document stores its format, content digest, revision, source evidence, original response and editable draft rows separately. The row kind distinguishes the two ledgers and three statement types. A successful draft enters `needs_review`. A failed PDF mapping retains local text for retry. PDF evidence records how each page was read. Each PDF field keeps a `source` with `pageNumber`, `snippet`, `rawValue`, `rawUnit` and `confidence`. A reviewer's unit change repeats the conversion on the server from `rawValue` and is audited as `sourceUnit`. A row marked `excluded` stays in the document history and is never promoted. Confirmation checks the document revision and the verified company snapshot before publishing any rows. A document status never grants access to its figures.
 
 ### `financial_statements`
 
@@ -45,13 +45,15 @@ The local adapter stores private originals under `.data/uploads/<company-id>/<di
 - **Text** `period_label`
 - **Enum** `statement_type` allows balance_sheet, income_statement or cash_flow.
 - **Numeric** `revenue`, `ebitda`, `net_income`, `interest_expense`, `cash_and_equivalents`, `current_assets`, `current_liabilities`, `inventory`, `accounts_receivable`, `accounts_payable`, `total_assets`, `total_debt`, `total_equity`, `operating_cash_flow`, `capex`
-- **JSONB** `line_items_json` holds period boundaries, reporting scope, units and additional verified inputs such as cost of sales, EBIT and scheduled principal payments where disclosed.
+- **JSONB** `line_items_json` holds period boundaries, reporting scope, units and additional verified inputs such as cost of sales, EBIT, opening and closing cash and scheduled principal payments where disclosed. On a balance sheet, `debtReconciliation` records the two debt figures, their difference, the governing figure and the reviewer's note.
 - **Timestamp with time zone** `created_at`
 - **Boolean** `is_verified` defaults to false.
 
 Keep one active verified row per company, period, scope and statement type. Combine complementary statements for the same reporting period. Resolve conflicting sources during review. Retrieve comparative opening balances from the preceding verified period.
 
-Statement identity includes the verified start and end dates. Within a scope, label case and spacing differences such as `FY 25` and `FY25` refer to the same period when both dates match. Confirmation preserves the existing label and record ID, keeps the source text in the draft history and rejects conflicting dates or labels. The first reviewed cash week must start after the active period closes. A later close that would reuse past weeks remains in review until a compatible schedule is available.
+Statement identity includes the verified start and end dates. Within a scope, label case and spacing differences such as `FY 25` and `FY25` refer to the same period when both dates match. Confirmation preserves the existing label and record ID, keeps the source text in the draft history and rejects conflicting dates or labels. The newest verified period is active. Records from another year never fill its gaps. The first reviewed cash week must start after the active period closes. A later close can be confirmed while an older schedule is on file. That schedule then needs renewal and Survival stays locked until 13 current weeks replace it. Renewal keeps the record ID and audits the previous weeks.
+
+Each verified period keeps its own rows. The newest one is active and the others feed Historical Trends only. A figure is never carried between periods.
 
 ### `survival_profiles`
 
@@ -93,6 +95,8 @@ Identify facilities by ID because a lender can issue several loans. Reconcile ou
 
 Allow only supported metric and comparison pairs. Evaluate each test under its facility's documented definition. Read covenants only through the authorized company's verified parent loan.
 
+The app keeps at most one covenant per metric and loan. DSCR, CURRENT_RATIO and INTEREST_COVERAGE take GTE and DEBT_TO_EQUITY takes LTE. The loan ledger has four optional columns for them. A blank cell in an import leaves an existing covenant in place, and only the editor removes one. Every addition, change and removal is audited.
+
 ### `scenarios`
 
 - **UUID** `id`, `company_id`
@@ -102,6 +106,14 @@ Allow only supported metric and comparison pairs. Evaluate each test under its f
 - **Timestamp with time zone** `created_at`
 
 Refresh stale results when the baseline, assumptions or engine change. Keep projections distinct from verified facts. Derive available paydown cash from the selected inputs in the engine.
+
+`assumptions_json.loanId` limits a rate cut and extension to one facility. Null or absent means every facility. If that facility leaves the ledger, the terms are not applied to the others.
+
+`assumptions_json.facilities` is optional and maps a loan ID to that lender's own terms. If a scenario names a loan that is no longer in the ledger, none of its terms are applied and reports show the verified baseline.
+
+One row per company can hold the allocation plan. Its `assumptions_json` is `{ kind: "capital_plan", revision, savedAt, plan }` and `computed_impact_json` holds the server's result at the time of saving. `plan` contains the limits, up to 12 proposals and the exit terms by project ID. The Debt Lab scenario list and the dossier skip this row. Neither key needs a migration.
+
+One more row per company can hold the turnaround plan, with `kind: "turnaround_plan"` and the same revision check. `plan` contains the horizon, debt basis, selected scenario ID, weekly edits by start date, closed weeks with their actual cash and the forecast at that time, and the working capital controls. `scheduleStart` ties the edits and closed weeks to one confirmed schedule. Renewing the schedule drops them. `survival_profiles` keeps its 13 confirmed weeks and is never changed by this plan. The scenario list and the dossier's scenario choice skip this row too.
 
 ### `audit_logs`
 
@@ -117,7 +129,7 @@ Append changes in the same transaction as the reviewed write. Resolve `actor` on
 
 1. Stage extractions and ledger imports in `uploaded_documents`. Complete statement, loan and project rows also enter their typed tables with `is_verified = false`. Incomplete rows remain in document staging until required fields are supplied. Every analytical read filters for verified rows.
 2. Present source values and edits in Review & Confirm. Check company ownership and the reviewed revision again on submission. Atomically promote approved records, save provenance and append audit entries. Keep the previous approved baseline available until the transaction succeeds.
-3. Match a loan by lender and maturity date, a project by name, and a statement by type, period and scope. Keep existing loan IDs and project decisions on matched updates. A confirmed loan ledger sets the reviewed balance sheet debt to the engine total shown before confirmation. A confirmed closing cash balance sets Survival opening cash. Retain the previous values in the audit trail.
+3. Match a loan by lender and maturity date, a project by name, and a statement by type, period and scope. Keep existing loan IDs and project decisions on matched updates. A confirmed loan ledger never changes balance sheet debt. [Reconciliation](../src/engine/reconciliation.ts) keeps both figures and their signed difference. The balance sheet governs leverage ratios unless a reviewer selects the ledger, and that decision lapses when either figure changes. A confirmed closing cash balance sets Survival opening cash when the schedule covers the same period. Retain the previous values in the audit trail.
 4. Build a company-scoped verified profile for the engine, Co-Pilot and exports. Link each cited field to its canonical row, period, source document ID, statement or ledger label, original scale and exact locator (PDF page and line, worksheet and cell, or CSV row and column). Label synthetic seed sources explicitly.
 
 ## Decisions before implementation

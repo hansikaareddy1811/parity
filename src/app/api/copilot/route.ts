@@ -11,6 +11,8 @@ const requestSchema = z.strictObject({
   companyId: z.uuid(),
   provider: z.enum(["ollama", "groq", "openrouter", "openai", "gemini", "local"]),
   question: z.string().trim().min(1).max(1200),
+  // Earlier questions resolve references such as "that loan". Answers are never accepted back.
+  earlier: z.array(z.string().trim().min(1).max(300)).max(4).optional(),
 });
 
 export async function GET(request?: Request) {
@@ -43,7 +45,7 @@ export async function POST(request: Request) {
   }
   const stream = createUIMessageStream({
     async execute({ writer }) {
-      const answers = await answerQuestion(data, parsed.data.question, request.signal, "error" in config ? null : config);
+      const answers = await answerQuestion(data, parsed.data.question, request.signal, "error" in config ? null : config, parsed.data.earlier);
       const id = crypto.randomUUID();
       writer.write({ type: "text-start", id });
       for (const [i, claim] of answers.entries()) {
